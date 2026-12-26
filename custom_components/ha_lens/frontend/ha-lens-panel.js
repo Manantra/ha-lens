@@ -452,6 +452,7 @@ class HaLensPanel extends HTMLElement {
       output.choice = typeof value.choice === "string" ? this._compactString(value.choice, 160) : value.choice;
     }
     if (typeof value.timeout === "boolean") output.timeout = value.timeout;
+    if (typeof value.enabled === "boolean") output.enabled = value.enabled;
     if (["string", "number", "boolean"].includes(typeof value.stop)) output.stop = this._compactString(value.stop, 300);
     if (["string", "number", "boolean"].includes(typeof value.delay)) output.delay = this._compactString(value.delay, 160);
     if (value.wait && typeof value.wait === "object" && typeof value.wait.completed === "boolean") {

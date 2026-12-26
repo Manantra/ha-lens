@@ -1,0 +1,1784 @@
+{
+ "homeAssistant": "2026.12.3",
+ "runs": [
+  {
+   "name": "choose_cond",
+   "scriptExecution": "finished",
+   "config": {
+    "id": "choose_cond",
+    "alias": "choose_cond",
+    "triggers": [
+     {
+      "trigger": "event",
+      "event_type": "go"
+     }
+    ],
+    "conditions": [],
+    "actions": [
+     {
+      "choose": [
+       {
+        "conditions": [
+         {
+          "condition": "state",
+          "entity_id": "input_boolean.a",
+          "state": "on"
+         }
+        ],
+        "sequence": [
+         {
+          "condition": "state",
+          "entity_id": "input_boolean.a",
+          "state": "off"
+         },
+         {
+          "action": "input_boolean.turn_on",
+          "target": {
+           "entity_id": "input_boolean.b"
+          }
+         }
+        ]
+       }
+      ],
+      "default": [
+       {
+        "action": "input_boolean.turn_on",
+        "target": {
+         "entity_id": "input_boolean.b"
+        }
+       }
+      ]
+     },
+     {
+      "action": "input_boolean.turn_off",
+      "target": {
+       "entity_id": "input_boolean.b"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "path": "trigger/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0",
+     "occurrence": 0,
+     "result": {
+      "choice": 0
+     }
+    },
+    {
+     "path": "action/0/choose/0",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "action/0/choose/0/conditions/0",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "action/0/choose/0/conditions/0/entity_id/0",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "action/0/choose/0/sequence/0",
+     "occurrence": 0,
+     "result": {
+      "result": false
+     }
+    },
+    {
+     "path": "action/0/choose/0/sequence/0/entity_id/0",
+     "occurrence": 0,
+     "result": {
+      "result": false
+     }
+    },
+    {
+     "path": "action/1",
+     "occurrence": 0
+    }
+   ]
+  },
+  {
+   "name": "choose_empty",
+   "scriptExecution": "finished",
+   "config": {
+    "id": "choose_empty",
+    "alias": "choose_empty",
+    "triggers": [
+     {
+      "trigger": "event",
+      "event_type": "go"
+     }
+    ],
+    "conditions": [],
+    "actions": [
+     {
+      "choose": [
+       {
+        "conditions": [
+         {
+          "condition": "state",
+          "entity_id": "input_boolean.a",
+          "state": "on"
+         }
+        ],
+        "sequence": []
+       },
+       {
+        "conditions": [
+         {
+          "condition": "state",
+          "entity_id": "input_boolean.a",
+          "state": "off"
+         }
+        ],
+        "sequence": [
+         {
+          "action": "input_boolean.turn_on",
+          "target": {
+           "entity_id": "input_boolean.b"
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "action": "input_boolean.turn_off",
+      "target": {
+       "entity_id": "input_boolean.b"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "path": "trigger/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0",
+     "occurrence": 0,
+     "result": {
+      "choice": 0
+     }
+    },
+    {
+     "path": "action/0/choose/0",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "action/0/choose/0/conditions/0",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "action/0/choose/0/conditions/0/entity_id/0",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "action/1",
+     "occurrence": 0
+    }
+   ]
+  },
+  {
+   "name": "choose_nomatch",
+   "scriptExecution": "finished",
+   "config": {
+    "id": "choose_nomatch",
+    "alias": "choose_nomatch",
+    "triggers": [
+     {
+      "trigger": "event",
+      "event_type": "go"
+     }
+    ],
+    "conditions": [],
+    "actions": [
+     {
+      "choose": [
+       {
+        "conditions": [
+         {
+          "condition": "state",
+          "entity_id": "input_boolean.a",
+          "state": "off"
+         }
+        ],
+        "sequence": []
+       },
+       {
+        "conditions": [
+         {
+          "condition": "state",
+          "entity_id": "input_boolean.a",
+          "state": "off"
+         }
+        ],
+        "sequence": [
+         {
+          "action": "input_boolean.turn_on",
+          "target": {
+           "entity_id": "input_boolean.b"
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "action": "input_boolean.turn_off",
+      "target": {
+       "entity_id": "input_boolean.b"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "path": "trigger/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0/choose/0",
+     "occurrence": 0,
+     "result": {
+      "result": false
+     }
+    },
+    {
+     "path": "action/0/choose/0/conditions/0",
+     "occurrence": 0,
+     "result": {
+      "result": false
+     }
+    },
+    {
+     "path": "action/0/choose/0/conditions/0/entity_id/0",
+     "occurrence": 0,
+     "result": {
+      "result": false
+     }
+    },
+    {
+     "path": "action/0/choose/1",
+     "occurrence": 0,
+     "result": {
+      "result": false
+     }
+    },
+    {
+     "path": "action/0/choose/1/conditions/0",
+     "occurrence": 0,
+     "result": {
+      "result": false
+     }
+    },
+    {
+     "path": "action/0/choose/1/conditions/0/entity_id/0",
+     "occurrence": 0,
+     "result": {
+      "result": false
+     }
+    },
+    {
+     "path": "action/1",
+     "occurrence": 0
+    }
+   ]
+  },
+  {
+   "name": "disabled_step",
+   "scriptExecution": "finished",
+   "config": {
+    "id": "disabled_step",
+    "alias": "disabled_step",
+    "triggers": [
+     {
+      "trigger": "event",
+      "event_type": "go"
+     }
+    ],
+    "conditions": [],
+    "actions": [
+     {
+      "action": "input_boolean.turn_on",
+      "target": {
+       "entity_id": "input_boolean.b"
+      },
+      "enabled": false
+     },
+     {
+      "if": [
+       {
+        "condition": "state",
+        "entity_id": "input_boolean.a",
+        "state": "on",
+        "enabled": false
+       }
+      ],
+      "then": [
+       {
+        "action": "input_boolean.turn_on",
+        "target": {
+         "entity_id": "input_boolean.b"
+        }
+       }
+      ],
+      "else": [
+       {
+        "action": "input_boolean.turn_off",
+        "target": {
+         "entity_id": "input_boolean.b"
+        }
+       }
+      ]
+     },
+     {
+      "action": "input_boolean.turn_off",
+      "target": {
+       "entity_id": "input_boolean.b"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "path": "trigger/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0",
+     "occurrence": 0,
+     "result": {
+      "enabled": false
+     }
+    },
+    {
+     "path": "action/1",
+     "occurrence": 0,
+     "result": {
+      "choice": "then"
+     }
+    },
+    {
+     "path": "action/1/if",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "action/1/if/condition/0",
+     "occurrence": 0,
+     "result": {
+      "result": null
+     }
+    },
+    {
+     "path": "action/1/then/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/2",
+     "occurrence": 0
+    }
+   ]
+  },
+  {
+   "name": "err",
+   "scriptExecution": "error",
+   "config": {
+    "id": "err",
+    "alias": "err",
+    "triggers": [
+     {
+      "trigger": "event",
+      "event_type": "go"
+     }
+    ],
+    "conditions": [],
+    "actions": [
+     {
+      "action": "input_boolean.turn_on",
+      "target": {
+       "entity_id": "input_boolean.b"
+      },
+      "data": {
+       "foo": 1
+      },
+      "continue_on_error": true
+     },
+     {
+      "action": "input_boolean.turn_on",
+      "target": {
+       "entity_id": "input_boolean.b"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "path": "trigger/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0",
+     "occurrence": 0,
+     "error": "not a valid option at 'foo'"
+    }
+   ]
+  },
+  {
+   "name": "if_multi_false",
+   "scriptExecution": "finished",
+   "config": {
+    "id": "if_multi_false",
+    "alias": "if_multi_false",
+    "triggers": [
+     {
+      "trigger": "event",
+      "event_type": "go"
+     }
+    ],
+    "conditions": [],
+    "actions": [
+     {
+      "if": [
+       {
+        "condition": "state",
+        "entity_id": "input_boolean.a",
+        "state": "on"
+       },
+       {
+        "condition": "state",
+        "entity_id": "input_boolean.a",
+        "state": "off"
+       }
+      ],
+      "then": [
+       {
+        "action": "input_boolean.turn_on",
+        "target": {
+         "entity_id": "input_boolean.b"
+        }
+       }
+      ],
+      "else": [
+       {
+        "action": "input_boolean.turn_off",
+        "target": {
+         "entity_id": "input_boolean.b"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "path": "trigger/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0",
+     "occurrence": 0,
+     "result": {
+      "choice": "else"
+     }
+    },
+    {
+     "path": "action/0/if",
+     "occurrence": 0,
+     "result": {
+      "result": false
+     }
+    },
+    {
+     "path": "action/0/if/condition/0",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "action/0/if/condition/0/entity_id/0",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "action/0/if/condition/1",
+     "occurrence": 0,
+     "result": {
+      "result": false
+     }
+    },
+    {
+     "path": "action/0/if/condition/1/entity_id/0",
+     "occurrence": 0,
+     "result": {
+      "result": false
+     }
+    },
+    {
+     "path": "action/0/else/0",
+     "occurrence": 0
+    }
+   ]
+  },
+  {
+   "name": "if_noelse",
+   "scriptExecution": "finished",
+   "config": {
+    "id": "if_noelse",
+    "alias": "if_noelse",
+    "triggers": [
+     {
+      "trigger": "event",
+      "event_type": "go"
+     }
+    ],
+    "conditions": [],
+    "actions": [
+     {
+      "if": [
+       {
+        "condition": "state",
+        "entity_id": "input_boolean.a",
+        "state": "off"
+       }
+      ],
+      "then": [
+       {
+        "action": "input_boolean.turn_on",
+        "target": {
+         "entity_id": "input_boolean.b"
+        }
+       }
+      ]
+     },
+     {
+      "action": "input_boolean.turn_off",
+      "target": {
+       "entity_id": "input_boolean.b"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "path": "trigger/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0/if",
+     "occurrence": 0,
+     "result": {
+      "result": false
+     }
+    },
+    {
+     "path": "action/0/if/condition/0",
+     "occurrence": 0,
+     "result": {
+      "result": false
+     }
+    },
+    {
+     "path": "action/0/if/condition/0/entity_id/0",
+     "occurrence": 0,
+     "result": {
+      "result": false
+     }
+    },
+    {
+     "path": "action/1",
+     "occurrence": 0
+    }
+   ]
+  },
+  {
+   "name": "if_or",
+   "scriptExecution": "finished",
+   "config": {
+    "id": "if_or",
+    "alias": "if_or",
+    "triggers": [
+     {
+      "trigger": "event",
+      "event_type": "go"
+     }
+    ],
+    "conditions": [
+     {
+      "condition": "and",
+      "conditions": [
+       {
+        "condition": "or",
+        "conditions": [
+         {
+          "condition": "state",
+          "entity_id": "input_boolean.a",
+          "state": "off"
+         },
+         {
+          "condition": "state",
+          "entity_id": "input_boolean.a",
+          "state": "on"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "actions": [
+     {
+      "if": [
+       {
+        "condition": "or",
+        "conditions": [
+         {
+          "condition": "state",
+          "entity_id": "input_boolean.a",
+          "state": "off"
+         },
+         {
+          "condition": "state",
+          "entity_id": "input_boolean.a",
+          "state": "on"
+         }
+        ]
+       }
+      ],
+      "then": [
+       {
+        "action": "input_boolean.turn_on",
+        "target": {
+         "entity_id": "input_boolean.b"
+        }
+       }
+      ],
+      "else": [
+       {
+        "action": "input_boolean.turn_off",
+        "target": {
+         "entity_id": "input_boolean.b"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "path": "trigger/0",
+     "occurrence": 0
+    },
+    {
+     "path": "condition/0",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "condition/0/conditions/0",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "condition/0/conditions/0/conditions/0",
+     "occurrence": 0,
+     "result": {
+      "result": false
+     }
+    },
+    {
+     "path": "condition/0/conditions/0/conditions/0/entity_id/0",
+     "occurrence": 0,
+     "result": {
+      "result": false
+     }
+    },
+    {
+     "path": "condition/0/conditions/0/conditions/1",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "condition/0/conditions/0/conditions/1/entity_id/0",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "action/0",
+     "occurrence": 0,
+     "result": {
+      "choice": "then"
+     }
+    },
+    {
+     "path": "action/0/if",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "action/0/if/condition/0",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "action/0/if/condition/0/conditions/0",
+     "occurrence": 0,
+     "result": {
+      "result": false
+     }
+    },
+    {
+     "path": "action/0/if/condition/0/conditions/0/entity_id/0",
+     "occurrence": 0,
+     "result": {
+      "result": false
+     }
+    },
+    {
+     "path": "action/0/if/condition/0/conditions/1",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "action/0/if/condition/0/conditions/1/entity_id/0",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "action/0/then/0",
+     "occurrence": 0
+    }
+   ]
+  },
+  {
+   "name": "inline_or",
+   "scriptExecution": "finished",
+   "config": {
+    "id": "inline_or",
+    "alias": "inline_or",
+    "triggers": [
+     {
+      "trigger": "event",
+      "event_type": "go"
+     }
+    ],
+    "conditions": [],
+    "actions": [
+     {
+      "or": [
+       {
+        "condition": "state",
+        "entity_id": "input_boolean.a",
+        "state": "off"
+       },
+       {
+        "condition": "state",
+        "entity_id": "input_boolean.a",
+        "state": "on"
+       }
+      ]
+     },
+     {
+      "action": "input_boolean.turn_on",
+      "target": {
+       "entity_id": "input_boolean.b"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "path": "trigger/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "action/0/conditions/0",
+     "occurrence": 0,
+     "result": {
+      "result": false
+     }
+    },
+    {
+     "path": "action/0/conditions/0/entity_id/0",
+     "occurrence": 0,
+     "result": {
+      "result": false
+     }
+    },
+    {
+     "path": "action/0/conditions/1",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "action/0/conditions/1/entity_id/0",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "action/1",
+     "occurrence": 0
+    }
+   ]
+  },
+  {
+   "name": "nested_cond",
+   "scriptExecution": "finished",
+   "config": {
+    "id": "nested_cond",
+    "alias": "nested_cond",
+    "triggers": [
+     {
+      "trigger": "event",
+      "event_type": "go"
+     }
+    ],
+    "conditions": [],
+    "actions": [
+     {
+      "if": [
+       {
+        "condition": "state",
+        "entity_id": "input_boolean.a",
+        "state": "on"
+       }
+      ],
+      "then": [
+       {
+        "condition": "state",
+        "entity_id": "input_boolean.a",
+        "state": "off"
+       },
+       {
+        "action": "input_boolean.turn_on",
+        "target": {
+         "entity_id": "input_boolean.b"
+        }
+       }
+      ]
+     },
+     {
+      "action": "input_boolean.turn_off",
+      "target": {
+       "entity_id": "input_boolean.b"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "path": "trigger/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0",
+     "occurrence": 0,
+     "result": {
+      "choice": "then"
+     }
+    },
+    {
+     "path": "action/0/if",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "action/0/if/condition/0",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "action/0/if/condition/0/entity_id/0",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "action/0/then/0",
+     "occurrence": 0,
+     "result": {
+      "result": false
+     }
+    },
+    {
+     "path": "action/0/then/0/entity_id/0",
+     "occurrence": 0,
+     "result": {
+      "result": false
+     }
+    },
+    {
+     "path": "action/1",
+     "occurrence": 0
+    }
+   ]
+  },
+  {
+   "name": "nested_repeat",
+   "scriptExecution": "finished",
+   "config": {
+    "id": "nested_repeat",
+    "alias": "nested_repeat",
+    "triggers": [
+     {
+      "trigger": "event",
+      "event_type": "go"
+     }
+    ],
+    "conditions": [],
+    "actions": [
+     {
+      "repeat": {
+       "count": 2,
+       "sequence": [
+        {
+         "repeat": {
+          "count": 3,
+          "sequence": [
+           {
+            "action": "input_boolean.turn_on",
+            "target": {
+             "entity_id": "input_boolean.b"
+            }
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "path": "trigger/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0/repeat/sequence/0",
+     "occurrence": 0,
+     "repeatIndex": 1
+    },
+    {
+     "path": "action/0/repeat/sequence/0",
+     "occurrence": 1,
+     "repeatIndex": 2
+    },
+    {
+     "path": "action/0/repeat/sequence/0/repeat/sequence/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0/repeat/sequence/0/repeat/sequence/0",
+     "occurrence": 1,
+     "repeatIndex": 2
+    },
+    {
+     "path": "action/0/repeat/sequence/0/repeat/sequence/0",
+     "occurrence": 2,
+     "repeatIndex": 3
+    },
+    {
+     "path": "action/0/repeat/sequence/0/repeat/sequence/0",
+     "occurrence": 3,
+     "repeatIndex": 1
+    },
+    {
+     "path": "action/0/repeat/sequence/0/repeat/sequence/0",
+     "occurrence": 4,
+     "repeatIndex": 2
+    },
+    {
+     "path": "action/0/repeat/sequence/0/repeat/sequence/0",
+     "occurrence": 5,
+     "repeatIndex": 3
+    }
+   ]
+  },
+  {
+   "name": "par_cond",
+   "scriptExecution": "finished",
+   "config": {
+    "id": "par_cond",
+    "alias": "par_cond",
+    "triggers": [
+     {
+      "trigger": "event",
+      "event_type": "go"
+     }
+    ],
+    "conditions": [],
+    "actions": [
+     {
+      "parallel": [
+       {
+        "sequence": [
+         {
+          "condition": "state",
+          "entity_id": "input_boolean.a",
+          "state": "off"
+         },
+         {
+          "action": "input_boolean.turn_on",
+          "target": {
+           "entity_id": "input_boolean.b"
+          }
+         }
+        ]
+       },
+       {
+        "action": "input_boolean.turn_on",
+        "target": {
+         "entity_id": "input_boolean.b"
+        }
+       }
+      ]
+     },
+     {
+      "action": "input_boolean.turn_off",
+      "target": {
+       "entity_id": "input_boolean.b"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "path": "trigger/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0/parallel/0/sequence/0",
+     "occurrence": 0,
+     "result": {
+      "result": false
+     }
+    },
+    {
+     "path": "action/0/parallel/0/sequence/0/entity_id/0",
+     "occurrence": 0,
+     "result": {
+      "result": false
+     }
+    },
+    {
+     "path": "action/0/parallel/1/sequence/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/1",
+     "occurrence": 0
+    }
+   ]
+  },
+  {
+   "name": "par_plain",
+   "scriptExecution": "finished",
+   "config": {
+    "id": "par_plain",
+    "alias": "par_plain",
+    "triggers": [
+     {
+      "trigger": "event",
+      "event_type": "go"
+     }
+    ],
+    "conditions": [],
+    "actions": [
+     {
+      "parallel": [
+       {
+        "action": "input_boolean.turn_on",
+        "target": {
+         "entity_id": "input_boolean.b"
+        }
+       },
+       {
+        "action": "input_boolean.turn_off",
+        "target": {
+         "entity_id": "input_boolean.b"
+        }
+       },
+       {
+        "alias": "xx",
+        "sequence": [
+         {
+          "action": "input_boolean.turn_on",
+          "target": {
+           "entity_id": "input_boolean.b"
+          }
+         },
+         {
+          "action": "input_boolean.turn_off",
+          "target": {
+           "entity_id": "input_boolean.b"
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "path": "trigger/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0/parallel/0/sequence/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0/parallel/1/sequence/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0/parallel/2/sequence/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0/parallel/2/sequence/1",
+     "occurrence": 0
+    }
+   ]
+  },
+  {
+   "name": "rep_cond",
+   "scriptExecution": "finished",
+   "config": {
+    "id": "rep_cond",
+    "alias": "rep_cond",
+    "triggers": [
+     {
+      "trigger": "event",
+      "event_type": "go"
+     }
+    ],
+    "conditions": [],
+    "actions": [
+     {
+      "repeat": {
+       "count": 3,
+       "sequence": [
+        {
+         "condition": "template",
+         "value_template": "{{ repeat.index != 2 }}"
+        },
+        {
+         "action": "input_boolean.turn_on",
+         "target": {
+          "entity_id": "input_boolean.b"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "action": "input_boolean.turn_off",
+      "target": {
+       "entity_id": "input_boolean.b"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "path": "trigger/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0/repeat/sequence/0",
+     "occurrence": 0,
+     "repeatIndex": 1,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "action/0/repeat/sequence/0",
+     "occurrence": 1,
+     "repeatIndex": 2,
+     "result": {
+      "result": false
+     }
+    },
+    {
+     "path": "action/0/repeat/sequence/0",
+     "occurrence": 2,
+     "repeatIndex": 3,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "action/0/repeat/sequence/1",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0/repeat/sequence/1",
+     "occurrence": 1
+    },
+    {
+     "path": "action/1",
+     "occurrence": 0
+    }
+   ]
+  },
+  {
+   "name": "seq_cond",
+   "scriptExecution": "finished",
+   "config": {
+    "id": "seq_cond",
+    "alias": "seq_cond",
+    "triggers": [
+     {
+      "trigger": "event",
+      "event_type": "go"
+     }
+    ],
+    "conditions": [],
+    "actions": [
+     {
+      "sequence": [
+       {
+        "condition": "state",
+        "entity_id": "input_boolean.a",
+        "state": "off"
+       },
+       {
+        "action": "input_boolean.turn_on",
+        "target": {
+         "entity_id": "input_boolean.b"
+        }
+       }
+      ]
+     },
+     {
+      "action": "input_boolean.turn_off",
+      "target": {
+       "entity_id": "input_boolean.b"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "path": "trigger/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0/sequence/0",
+     "occurrence": 0,
+     "result": {
+      "result": false
+     }
+    },
+    {
+     "path": "action/0/sequence/0/entity_id/0",
+     "occurrence": 0,
+     "result": {
+      "result": false
+     }
+    },
+    {
+     "path": "action/1",
+     "occurrence": 0
+    }
+   ]
+  },
+  {
+   "name": "stop_nested",
+   "scriptExecution": "finished",
+   "config": {
+    "id": "stop_nested",
+    "alias": "stop_nested",
+    "triggers": [
+     {
+      "trigger": "event",
+      "event_type": "go"
+     }
+    ],
+    "conditions": [],
+    "actions": [
+     {
+      "if": [
+       {
+        "condition": "state",
+        "entity_id": "input_boolean.a",
+        "state": "on"
+       }
+      ],
+      "then": [
+       {
+        "stop": "bye"
+       }
+      ]
+     },
+     {
+      "action": "input_boolean.turn_on",
+      "target": {
+       "entity_id": "input_boolean.b"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "path": "trigger/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0",
+     "occurrence": 0,
+     "result": {
+      "choice": "then"
+     }
+    },
+    {
+     "path": "action/0/if",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "action/0/if/condition/0",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "action/0/if/condition/0/entity_id/0",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "action/0/then/0",
+     "occurrence": 0,
+     "result": {
+      "stop": "bye"
+     }
+    }
+   ]
+  },
+  {
+   "name": "topcond",
+   "scriptExecution": "failed_conditions",
+   "config": {
+    "id": "topcond",
+    "alias": "topcond",
+    "triggers": [
+     {
+      "trigger": "event",
+      "event_type": "go"
+     }
+    ],
+    "conditions": [
+     {
+      "condition": "state",
+      "entity_id": "input_boolean.a",
+      "state": "on"
+     },
+     {
+      "condition": "state",
+      "entity_id": "input_boolean.a",
+      "state": "off"
+     }
+    ],
+    "actions": [
+     {
+      "action": "input_boolean.turn_on",
+      "target": {
+       "entity_id": "input_boolean.b"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "path": "trigger/0",
+     "occurrence": 0
+    },
+    {
+     "path": "condition/0",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "condition/0/entity_id/0",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "condition/1",
+     "occurrence": 0,
+     "result": {
+      "result": false
+     }
+    },
+    {
+     "path": "condition/1/entity_id/0",
+     "occurrence": 0,
+     "result": {
+      "result": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "vars_etc",
+   "scriptExecution": "finished",
+   "config": {
+    "id": "vars_etc",
+    "alias": "vars_etc",
+    "triggers": [
+     {
+      "trigger": "event",
+      "event_type": "go"
+     }
+    ],
+    "conditions": [],
+    "actions": [
+     {
+      "variables": {
+       "x": 1
+      }
+     },
+     {
+      "event": "foo"
+     },
+     {
+      "scene": "scene.movie"
+     },
+     {
+      "action": "script.hello"
+     },
+     {
+      "delay": {
+       "milliseconds": 5
+      }
+     },
+     {
+      "set_conversation_response": "hi"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "path": "trigger/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/1",
+     "occurrence": 0
+    },
+    {
+     "path": "action/2",
+     "occurrence": 0
+    },
+    {
+     "path": "action/3",
+     "occurrence": 0
+    },
+    {
+     "path": "action/4",
+     "occurrence": 0,
+     "result": {
+      "delay": 0.005
+     }
+    },
+    {
+     "path": "action/5",
+     "occurrence": 0
+    }
+   ]
+  },
+  {
+   "name": "wait_stop",
+   "scriptExecution": "aborted",
+   "config": {
+    "id": "wait_stop",
+    "alias": "wait_stop",
+    "triggers": [
+     {
+      "trigger": "event",
+      "event_type": "go"
+     }
+    ],
+    "conditions": [],
+    "actions": [
+     {
+      "if": [
+       {
+        "condition": "state",
+        "entity_id": "input_boolean.a",
+        "state": "on"
+       }
+      ],
+      "then": [
+       {
+        "wait_template": "{{ false }}",
+        "timeout": {
+         "milliseconds": 200
+        },
+        "continue_on_timeout": false
+       }
+      ]
+     },
+     {
+      "action": "input_boolean.turn_on",
+      "target": {
+       "entity_id": "input_boolean.b"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "path": "trigger/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0",
+     "occurrence": 0,
+     "result": {
+      "choice": "then"
+     },
+     "error": "TimeoutError"
+    },
+    {
+     "path": "action/0/if",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "action/0/if/condition/0",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "action/0/if/condition/0/entity_id/0",
+     "occurrence": 0,
+     "result": {
+      "result": true
+     }
+    },
+    {
+     "path": "action/0/then/0",
+     "occurrence": 0,
+     "result": {
+      "wait": {
+       "completed": false
+      },
+      "timeout": true
+     },
+     "error": "TimeoutError"
+    }
+   ]
+  },
+  {
+   "name": "wait_to",
+   "scriptExecution": "finished",
+   "config": {
+    "id": "wait_to",
+    "alias": "wait_to",
+    "triggers": [
+     {
+      "trigger": "event",
+      "event_type": "go"
+     }
+    ],
+    "conditions": [],
+    "actions": [
+     {
+      "wait_template": "{{ false }}",
+      "timeout": {
+       "seconds": 0.2
+      },
+      "continue_on_timeout": true
+     },
+     {
+      "action": "input_boolean.turn_on",
+      "target": {
+       "entity_id": "input_boolean.b"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "path": "trigger/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0",
+     "occurrence": 0,
+     "result": {
+      "wait": {
+       "completed": false
+      }
+     }
+    },
+    {
+     "path": "action/1",
+     "occurrence": 0
+    }
+   ]
+  },
+  {
+   "name": "wait_trig",
+   "scriptExecution": "finished",
+   "config": {
+    "id": "wait_trig",
+    "alias": "wait_trig",
+    "triggers": [
+     {
+      "trigger": "event",
+      "event_type": "go"
+     }
+    ],
+    "conditions": [],
+    "actions": [
+     {
+      "wait_for_trigger": [
+       {
+        "trigger": "event",
+        "event_type": "never"
+       }
+      ],
+      "timeout": "00:00:01"
+     },
+     {
+      "action": "input_boolean.turn_on",
+      "target": {
+       "entity_id": "input_boolean.b"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "path": "trigger/0",
+     "occurrence": 0
+    },
+    {
+     "path": "action/0",
+     "occurrence": 0,
+     "result": {
+      "wait": {
+       "completed": false
+      }
+     }
+    },
+    {
+     "path": "action/1",
+     "occurrence": 0
+    }
+   ]
+  }
+ ]
+}

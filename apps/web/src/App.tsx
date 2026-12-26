@@ -50,6 +50,7 @@ function formatTraceResult(value: unknown, language: Language): string | null {
   if (typeof value !== "object") return String(value);
 
   const record = value as Record<string, unknown>;
+  if (record.enabled === false) return translate("disabled / skipped", language);
   if (typeof record.result === "boolean") return translate(record.result ? "condition: true" : "condition: false", language);
   if (record.choice != null) return `${translate("choice", language)}: ${String(record.choice)}`;
   if (record.timeout === true) return translate("timeout", language);
@@ -314,6 +315,7 @@ export function App() {
       ? buildTraceCoverage(
           trace.steps ?? trace.paths.map((path) => ({ path })),
           result.graph,
+          trace.scriptExecution,
         )
       : null,
     [result, trace],
@@ -331,9 +333,19 @@ export function App() {
     ? traceCoverage.notTakenEdgeIds
     : new Set<string>();
 
+  const graphNodeById = useMemo(
+    () => result.ok ? new Map(result.graph.nodes.map((node) => [node.id, node])) : new Map(),
+    [result],
+  );
+
   const traceNodeBadges = useMemo(() => {
     const badges = new Map<string, TraceNodeBadge>();
     if (!showTrace || !traceCoverage) return badges;
+
+    for (const nodeId of traceCoverage.skippedNodeIds) {
+      // Statically disabled nodes already carry a "disabled" badge.
+      if (!graphNodeById.get(nodeId)?.disabled) badges.set(nodeId, { label: t("skipped"), tone: "neutral" });
+    }
 
     for (const [nodeId, count] of traceCoverage.repeatIterationCounts) {
       badges.set(nodeId, {
@@ -352,12 +364,7 @@ export function App() {
     }
 
     return badges;
-  }, [showTrace, traceCoverage, language]);
-
-  const graphNodeById = useMemo(
-    () => result.ok ? new Map(result.graph.nodes.map((node) => [node.id, node])) : new Map(),
-    [result],
-  );
+  }, [showTrace, traceCoverage, language, graphNodeById]);
 
   const traceSemanticLabels = useMemo(
     () => result.ok ? buildTraceSemanticLabels(result.automation) : new Map<string, string>(),

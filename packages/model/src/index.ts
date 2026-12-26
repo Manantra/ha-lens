@@ -251,6 +251,12 @@ export interface GraphEdge {
   label?: string;
   /** True when this edge label is generated, not a user-supplied branch alias. */
   generatedLabel?: boolean;
+  /**
+   * Stable runtime outcome this edge stands for, independent of its visible label:
+   * true, false, choose:<index>, default, no-match, parallel:<index>, loop, repeat,
+   * completed, timeout or skipped.
+   */
+  branch?: string;
 }
 
 export interface AutomationGraph {

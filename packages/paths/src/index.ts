@@ -4,13 +4,14 @@ import type { AutomationModel, ExecutionPath, PathStep, SequenceItem } from "@ha
 interface PathState {
   steps: PathStep[];
   terminal: boolean;
+  /** A false condition ended the current nested sequence, but not the automation. */
+  leftSequence?: boolean;
   outcome?: "stopped" | "truncated";
 }
 
 const cloneWith = (state: PathState, step: PathStep): PathState => ({ ...state, steps: [...state.steps, step] });
 
-function bounded(states: PathState[], maxPaths: number): PathState[] {
-  if (states.length <= maxPaths) return states;
+function capped(states: PathState[], maxPaths: number): PathState[] {
   return states.slice(0, maxPaths - 1).concat({
     steps: [{ nodeId: "path-limit", label: `Path expansion capped at ${maxPaths}` }],
     terminal: true,
@@ -18,7 +19,17 @@ function bounded(states: PathState[], maxPaths: number): PathState[] {
   });
 }
 
-function expandSequence(items: SequenceItem[], input: PathState[], maxPaths: number): PathState[] {
+function bounded(states: PathState[], maxPaths: number): PathState[] {
+  return states.length <= maxPaths ? states : capped(states, maxPaths);
+}
+
+/** Home Assistant ends only the nested sequence on a false condition, then resumes after its block. */
+function expandNested(items: SequenceItem[], input: PathState[], maxPaths: number): PathState[] {
+  return expandSequence(items, input, maxPaths, true).map((state) =>
+    state.leftSequence ? { ...state, leftSequence: false } : state);
+}
+
+function expandSequence(items: SequenceItem[], input: PathState[], maxPaths: number, nested = false): PathState[] {
   let states = input;
 
   for (const item of items) {
@@ -27,7 +38,7 @@ function expandSequence(items: SequenceItem[], input: PathState[], maxPaths: num
     const dynamicEnabled = enablement === "dynamic";
     const next: PathState[] = [];
     for (const state of states) {
-      if (state.terminal) {
+      if (state.terminal || state.leftSequence) {
         next.push(state);
         continue;
       }
@@ -53,13 +64,17 @@ function expandSequence(items: SequenceItem[], input: PathState[], maxPaths: num
         next.push({ ...stopped, terminal: true, outcome: "stopped" });
       } else if (item.kind === "inline-condition") {
         next.push(cloneWith(state, { nodeId: item.id, label: `${item.summary} → true` }));
-        const failed = cloneWith(state, { nodeId: item.id, label: `${item.summary} → false`, detail: "Execution stops here" });
-        next.push({ ...failed, terminal: true, outcome: "stopped" });
+        const failed = cloneWith(state, {
+          nodeId: item.id,
+          label: `${item.summary} → false`,
+          detail: nested ? "Only this nested sequence ends here" : "Execution stops here",
+        });
+        next.push(nested ? { ...failed, leftSequence: true } : { ...failed, terminal: true, outcome: "stopped" });
       } else if (item.kind === "if") {
         const yes = cloneWith(state, { nodeId: item.id, label: `${item.summary} → true` });
         const no = cloneWith(state, { nodeId: item.id, label: `${item.summary} → false` });
-        next.push(...expandSequence(item.then, [yes], maxPaths));
-        next.push(...expandSequence(item.else, [no], maxPaths));
+        next.push(...expandNested(item.then, [yes], maxPaths));
+        next.push(...expandNested(item.else, [no], maxPaths));
       } else if (item.kind === "choose") {
         item.choices.forEach((choice, index) => {
           const chosen = cloneWith(state, {
@@ -67,11 +82,11 @@ function expandSequence(items: SequenceItem[], input: PathState[], maxPaths: num
             label: `${item.summary} → ${choice.alias || choice.conditions.map((condition) => condition.summary).join(" · ") || `option ${index + 1}`}`,
             detail: index > 0 ? "Earlier options did not match" : undefined,
           });
-          next.push(...expandSequence(choice.sequence, [chosen], maxPaths));
+          next.push(...expandNested(choice.sequence, [chosen], maxPaths));
         });
         if (item.default.length) {
           const fallback = cloneWith(state, { nodeId: item.id, label: `${item.summary} → default`, detail: "No option matched" });
-          next.push(...expandSequence(item.default, [fallback], maxPaths));
+          next.push(...expandNested(item.default, [fallback], maxPaths));
         } else {
           next.push(cloneWith(state, { nodeId: item.id, label: `${item.summary} → no match`, detail: "Continue after choose" }));
         }
@@ -85,7 +100,7 @@ function expandSequence(items: SequenceItem[], input: PathState[], maxPaths: num
         next.push(cloneWith(state, { nodeId: item.id, label: item.summary, detail: "Parallel branches shown symbolically" }));
       } else if (item.kind === "sequence") {
         const nested = cloneWith(state, { nodeId: item.id, label: item.summary });
-        next.push(...expandSequence(item.sequence, [nested], maxPaths));
+        next.push(...expandNested(item.sequence, [nested], maxPaths));
       } else if (item.kind === "event") {
         next.push(cloneWith(state, { nodeId: item.id, label: item.summary, detail: `event:${item.eventType}` }));
       } else if (item.kind === "conversation-response") {
@@ -98,6 +113,29 @@ function expandSequence(items: SequenceItem[], input: PathState[], maxPaths: num
   }
 
   return states;
+}
+
+/**
+ * Many triggers times many conditions can produce more failing paths than the cap allows.
+ * Keep a share for them, spread evenly over the conditions, so real runs stay visible.
+ */
+function selectFailures(failures: PathState[], otherCount: number, maxPaths: number): PathState[] {
+  if (failures.length + otherCount <= maxPaths) return failures;
+  const room = Math.max(Math.floor(maxPaths / 4), maxPaths - 1 - otherCount);
+  if (failures.length <= room) return failures;
+
+  const groups = new Map<string, PathState[]>();
+  for (const state of failures) {
+    const nodeId = state.steps.at(-1)!.nodeId;
+    groups.set(nodeId, [...(groups.get(nodeId) ?? []), state]);
+  }
+  const selected = new Set<PathState>();
+  for (let index = 0; selected.size < room; index += 1) {
+    for (const group of groups.values()) {
+      if (group[index] && selected.size < room) selected.add(group[index]);
+    }
+  }
+  return failures.filter((state) => selected.has(state));
 }
 
 function pathTitle(state: PathState, index: number): string {
@@ -161,7 +199,11 @@ export function enumerateExecutionPaths(automation: AutomationModel, maxPaths = 
   }
 
   const expanded = expandSequence(automation.actions, active, maxPaths);
-  const all = bounded([...terminal, ...expanded], maxPaths);
+  const failures = selectFailures(terminal, expanded.length, maxPaths);
+  const known = [...failures, ...expanded.filter((state) => state.outcome !== "truncated")];
+  const incomplete = failures.length < terminal.length || known.length > maxPaths
+    || expanded.some((state) => state.outcome === "truncated");
+  const all = incomplete ? capped(known, maxPaths) : known;
 
   return all.map((state, index) => ({
     id: `path-${index + 1}`,

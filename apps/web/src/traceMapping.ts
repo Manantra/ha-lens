@@ -10,6 +10,7 @@ export interface TraceStepLike {
   occurrence?: number;
   repeatIndex?: number | null;
   result?: unknown;
+  error?: string | null;
 }
 
 function rootNormalizedSegments(path: string): string[] {
@@ -308,8 +309,36 @@ function resultRecord(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
-function matchingEdgeByLabel(graph: AutomationGraph, source: string, label: string): string | null {
-  return graph.edges.find((edge) => edge.source === source && edge.label === label)?.id ?? null;
+function edgeIdByBranch(graph: AutomationGraph, source: string, branch: string): string | null {
+  return graph.edges.find((edge) => edge.source === source && edge.branch === branch)?.id ?? null;
+}
+
+/**
+ * Only the node's own trace element (or the aggregated `<node>/if` element) states the
+ * outcome. Deeper elements describe single conditions, whose results may well differ.
+ */
+function isOwnOutcome(path: string, nodeId: string): boolean {
+  const own = canonicalTraceSegments(path).join(".");
+  return own === nodeId || own === `${nodeId}.if`;
+}
+
+function wasSkipped(step: TraceStepLike): boolean {
+  return resultRecord(step.result)?.enabled === false;
+}
+
+function runtimeBranch(step: TraceStepLike): string | null {
+  const result = resultRecord(step.result);
+  if (!result) return null;
+
+  const choice = result.choice;
+  if (choice === "then") return "true";
+  if (choice === "else") return "false";
+  if (choice === "default") return "default";
+  if (choice != null) return /^\d+$/.test(String(choice)) ? `choose:${Number(choice)}` : null;
+
+  if (result.timeout === true) return "timeout";
+  if (resultRecord(result.wait)?.completed === true) return "completed";
+  return typeof result.result === "boolean" ? String(result.result) : null;
 }
 
 export function traceBranchEdgeIds(
@@ -321,67 +350,18 @@ export function traceBranchEdgeIds(
 
   for (const step of steps) {
     const nodeId = tracePathToNodeId(step.path, nodeIds);
-    if (!nodeId) continue;
+    if (!nodeId || !isOwnOutcome(step.path, nodeId) || wasSkipped(step)) continue;
 
-    const result = resultRecord(step.result);
-    if (!result) continue;
-
-    const choice = result.choice;
-    const isChooseChoice = choice != null && choice !== "then" && choice !== "else";
-    if (isChooseChoice) {
-      if (choice === "default") {
-        const edgeId = matchingEdgeByLabel(graph, nodeId, "Default");
-        if (edgeId) output.add(edgeId);
-        continue;
-      }
-
-      const choiceIndex = typeof choice === "number"
-        ? choice
-        : /^\d+$/.test(String(choice))
-          ? Number(choice)
-          : null;
-
-      if (choiceIndex != null) {
-        const branchEdges = graph.edges.filter(
-          (edge) => edge.source === nodeId
-            && edge.label != null
-            && edge.label !== "Default"
-            && edge.label !== "No match",
-        );
-        const edgeId = branchEdges[choiceIndex]?.id;
-        if (edgeId) output.add(edgeId);
-      }
-      continue;
-    }
-
-    if (result.timeout === true) {
-      const edgeId = matchingEdgeByLabel(graph, nodeId, "timeout");
-      if (edgeId) output.add(edgeId);
-      continue;
-    }
-
-    const wait = resultRecord(result.wait);
-    if (wait?.completed === true) {
-      const edgeId = matchingEdgeByLabel(graph, nodeId, "completed");
-      if (edgeId) output.add(edgeId);
-      continue;
-    }
-
-    const branch = choice === "then" || result.result === true
-      ? "true"
-      : choice === "else" || result.result === false
-        ? "false"
-        : null;
-
-    if (branch) {
-      const edgeId = matchingEdgeByLabel(graph, nodeId, branch);
-      if (edgeId) output.add(edgeId);
-    }
+    // Home Assistant records no choice when a choose block matched nothing. `undefined`
+    // means that results were not supplied at all, so nothing may be concluded from it.
+    const branch = runtimeBranch(step)
+      ?? (step.result !== undefined && !step.error ? "no-match" : null);
+    const edgeId = branch ? edgeIdByBranch(graph, nodeId, branch) : null;
+    if (edgeId) output.add(edgeId);
   }
 
   return output;
 }
-
 
 export interface ParallelTraceCoverage {
   observedBranchIndexes: Set<number>;
@@ -389,7 +369,10 @@ export interface ParallelTraceCoverage {
 }
 
 export interface TraceCoverage {
+  /** Nodes that ran, including generated merge/stop/end nodes the run passed through. */
   executedNodeIds: Set<string>;
+  /** Nodes Home Assistant reached but skipped because they were disabled. */
+  skippedNodeIds: Set<string>;
   executedEdgeIds: Set<string>;
   takenEdgeIds: Set<string>;
   notTakenEdgeIds: Set<string>;
@@ -465,7 +448,7 @@ function parallelBranchCoverage(
   for (const node of graph.nodes) {
     if (node.kind !== "parallel" || !executedNodeIds.has(node.id)) continue;
     const totalBranches = graph.edges.filter(
-      (edge) => edge.source === node.id && /^branch \d+$/.test(edge.label ?? ""),
+      (edge) => edge.source === node.id && edge.branch?.startsWith("parallel:"),
     ).length;
     output.set(node.id, { observedBranchIndexes: new Set<number>(), totalBranches });
   }
@@ -491,9 +474,17 @@ function parallelBranchCoverage(
 export function buildTraceCoverage(
   steps: TraceStepLike[],
   graph: AutomationGraph,
+  scriptExecution?: string | null,
 ): TraceCoverage {
   const nodeIds = graph.nodes.map((node) => node.id);
-  const executedNodeIds = traceNodeIds(steps.map((step) => step.path), nodeIds);
+  const executedNodeIds = traceNodeIds(
+    steps.filter((step) => !wasSkipped(step)).map((step) => step.path),
+    nodeIds,
+  );
+  const skippedNodeIds = new Set(
+    [...traceNodeIds(steps.filter(wasSkipped).map((step) => step.path), nodeIds)]
+      .filter((nodeId) => !executedNodeIds.has(nodeId)),
+  );
   const takenEdgeIds = traceBranchEdgeIds(steps, graph);
   const notTakenEdgeIds = new Set<string>();
   const repeats = repeatIterationCounts(steps, graph, executedNodeIds);
@@ -503,64 +494,57 @@ export function buildTraceCoverage(
   for (const edge of graph.edges) {
     if (takenEdgeIds.has(edge.id)) takenSources.add(edge.source);
   }
-
-  for (const source of takenSources) {
-    for (const edge of graph.edges) {
-      if (
-        edge.source === source
-        && edge.label != null
-        && !takenEdgeIds.has(edge.id)
-      ) {
-        notTakenEdgeIds.add(edge.id);
-      }
-    }
-  }
-
-  const kindByNodeId = new Map(graph.nodes.map((node) => [node.id, node.kind]));
-  const executedEdgeIds = new Set<string>(takenEdgeIds);
-
-  // Parallel is not a choice: only branches that actually produced trace events
-  // are marked executed. Missing branches stay "not reached", not "not taken".
-  for (const [nodeId, coverage] of parallels) {
-    for (const branchIndex of coverage.observedBranchIndexes) {
-      const edgeId = matchingEdgeByLabel(graph, nodeId, `branch ${branchIndex + 1}`);
-      if (edgeId) executedEdgeIds.add(edgeId);
-    }
-  }
-
-  // The repeat graph is symbolic. A positive observed iteration count proves both
-  // entry into the body and a return to the repeat controller.
-  for (const [nodeId, iterationCount] of repeats) {
-    if (iterationCount <= 0) continue;
-    for (const edge of graph.edges) {
-      if (
-        (edge.source === nodeId && edge.label === "loop")
-        || (edge.target === nodeId && edge.label === "repeat")
-      ) {
-        executedEdgeIds.add(edge.id);
-      }
-    }
-  }
-
   for (const edge of graph.edges) {
-    if (notTakenEdgeIds.has(edge.id)) continue;
+    if (takenSources.has(edge.source) && edge.branch && !takenEdgeIds.has(edge.id)) {
+      notTakenEdgeIds.add(edge.id);
+    }
+  }
 
-    const sourceExecuted = executedNodeIds.has(edge.source);
-    const targetExecuted = executedNodeIds.has(edge.target);
-    const sourceKind = kindByNodeId.get(edge.source);
-    const targetKind = kindByNodeId.get(edge.target);
+  // A step that raised an error only leads on when the run as a whole still finished.
+  const failedNodeIds = new Set<string>();
+  if (scriptExecution !== "finished") {
+    for (const step of steps) {
+      const nodeId = step.error ? tracePathToNodeId(step.path, nodeIds) : null;
+      if (nodeId) failedNodeIds.add(nodeId);
+    }
+  }
 
-    if (
-      (sourceExecuted && targetExecuted)
-      || (sourceExecuted && targetKind === "merge")
-      || (sourceKind === "merge" && targetExecuted)
-    ) {
+  const nodeById = new Map(graph.nodes.map((node) => [node.id, node]));
+  const executedEdgeIds = new Set<string>();
+  const isRuntimeNode = (nodeId: string) => !nodeId.startsWith("virtual-");
+
+  // Generated merge/stop/end nodes have no trace element of their own. They count as
+  // reached once an executed edge leads into them, so walk until nothing changes.
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const edge of graph.edges) {
+      if (executedEdgeIds.has(edge.id) || notTakenEdgeIds.has(edge.id)) continue;
+      const taken = takenEdgeIds.has(edge.id);
+      const sourcePassed = executedNodeIds.has(edge.source) || skippedNodeIds.has(edge.source);
+      if (!sourcePassed || (failedNodeIds.has(edge.source) && !taken)) continue;
+
+      const target = nodeById.get(edge.target);
+      let executed = taken || executedNodeIds.has(edge.target) || skippedNodeIds.has(edge.target);
+      if (!executed && target && !isRuntimeNode(target.id)) {
+        executed = target.kind === "merge" || (target.kind === "end" && scriptExecution === "finished");
+      }
+      if (edge.branch?.startsWith("parallel:")) {
+        // Parallel is not a choice: branches without trace events stay "not reached".
+        executed = parallels.get(edge.source)?.observedBranchIndexes.has(Number(edge.branch.slice(9))) ?? false;
+      } else if (edge.branch === "loop") {
+        executed = (repeats.get(edge.source) ?? 0) > 0;
+      }
+      if (!executed) continue;
+
       executedEdgeIds.add(edge.id);
+      changed = true;
+      if (target && !isRuntimeNode(target.id)) executedNodeIds.add(target.id);
     }
   }
 
   return {
     executedNodeIds,
+    skippedNodeIds,
     executedEdgeIds,
     takenEdgeIds,
     notTakenEdgeIds,

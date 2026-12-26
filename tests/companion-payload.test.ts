@@ -66,4 +66,8 @@ describe("companion payload sanitization", () => {
     });
     expect(references.entity).toEqual(["light.hall", "binary_sensor.motion"]);
   });
+
+  it("keeps the enabled flag that marks skipped steps", () => {
+    expect(sanitizeTraceResult({ enabled: false })).toEqual({ enabled: false });
+  });
 });

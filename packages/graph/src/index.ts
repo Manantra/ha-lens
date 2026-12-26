@@ -1,7 +1,7 @@
 import { getEnablementState, hasDynamicTarget } from "@ha-lens/model";
 import type { AutomationGraph, AutomationModel, GraphEdge, GraphNode, SequenceItem, UnknownRecord } from "@ha-lens/model";
 
-type Incoming = { id: string; label?: string; generatedLabel?: boolean };
+type Incoming = { id: string; label?: string; generatedLabel?: boolean; branch?: string };
 
 function enablementProps(raw: UnknownRecord): Pick<GraphNode, "disabled" | "dynamicEnabled"> {
   const state = getEnablementState(raw);
@@ -43,12 +43,12 @@ class Builder {
     return node.id;
   }
 
-  edge(source: string, target: string, label?: string, generatedLabel = false) {
-    this.edges.push({ id: `edge-${++this.edgeCounter}`, source, target, label, generatedLabel });
+  edge(source: string, target: string, label?: string, generatedLabel = false, branch?: string) {
+    this.edges.push({ id: `edge-${++this.edgeCounter}`, source, target, label, generatedLabel, ...(branch ? { branch } : {}) });
   }
 
   connect(incoming: Incoming[], target: string) {
-    incoming.forEach((source) => this.edge(source.id, target, source.label, source.generatedLabel));
+    incoming.forEach((source) => this.edge(source.id, target, source.label, source.generatedLabel, source.branch));
   }
 
   virtual(kind: GraphNode["kind"], label: string) {
@@ -62,8 +62,14 @@ class Builder {
     this.connect(incoming, id);
   }
 
-  buildSequence(items: SequenceItem[], initial: Incoming[]): Incoming[] {
+  /**
+   * `nested` is true for every sequence below the automation's own action list.
+   * There, Home Assistant ends only that nested sequence when a condition is false
+   * and carries on with whatever follows the enclosing block.
+   */
+  buildSequence(items: SequenceItem[], initial: Incoming[], nested = true): Incoming[] {
     let incoming = initial;
+    const exits: Incoming[] = [];
     for (const item of items) {
       if (!incoming.length) break;
 
@@ -85,7 +91,7 @@ class Builder {
                       : "action";
         this.node({ id: item.id, kind: disabledKind, label: item.summary, generatedLabel: !item.alias, subtitle: metadataSubtitle(item.raw, "Disabled in Home Assistant"), disabled: true });
         this.connect(incoming, item.id);
-        incoming = [{ id: item.id, label: "disabled / skipped", generatedLabel: true }];
+        incoming = [{ id: item.id, label: "disabled / skipped", generatedLabel: true, branch: "skipped" }];
         continue;
       }
 
@@ -106,13 +112,15 @@ class Builder {
       } else if (item.kind === "inline-condition") {
         this.node({ id: item.id, kind: "condition", label: item.summary, generatedLabel: !item.alias, subtitle: metadataSubtitle(item.raw), ...enablementProps(item.raw) });
         this.connect(incoming, item.id);
-        this.stop([{ id: item.id, label: "false", generatedLabel: true }], "Condition failed");
-        incoming = [{ id: item.id, label: "true", generatedLabel: true }];
+        const failed: Incoming = { id: item.id, label: "false", generatedLabel: true, branch: "false" };
+        if (nested) exits.push(failed);
+        else this.stop([failed], "Condition failed");
+        incoming = [{ id: item.id, label: "true", generatedLabel: true, branch: "true" }];
       } else if (item.kind === "if") {
         this.node({ id: item.id, kind: "control", label: item.summary, generatedLabel: !item.alias, subtitle: metadataSubtitle(item.raw, item.conditions.map((condition) => conditionEnablementLabel(condition.raw, condition.summary)).join(" · ") || "No conditions"), ...enablementProps(item.raw) });
         this.connect(incoming, item.id);
-        const thenOut = item.then.length ? this.buildSequence(item.then, [{ id: item.id, label: "true", generatedLabel: true }]) : [{ id: item.id, label: "true", generatedLabel: true }];
-        const elseOut = item.else.length ? this.buildSequence(item.else, [{ id: item.id, label: "false", generatedLabel: true }]) : [{ id: item.id, label: "false", generatedLabel: true }];
+        const thenOut = item.then.length ? this.buildSequence(item.then, [{ id: item.id, label: "true", generatedLabel: true, branch: "true" }]) : [{ id: item.id, label: "true", generatedLabel: true, branch: "true" }];
+        const elseOut = item.else.length ? this.buildSequence(item.else, [{ id: item.id, label: "false", generatedLabel: true, branch: "false" }]) : [{ id: item.id, label: "false", generatedLabel: true, branch: "false" }];
         const merge = this.virtual("merge", "Continue");
         this.connect(thenOut, merge);
         this.connect(elseOut, merge);
@@ -123,11 +131,11 @@ class Builder {
         const branchOut: Incoming[] = [];
         item.choices.forEach((choice, index) => {
           const label = choice.alias || `Option ${index + 1}`;
-          if (choice.sequence.length) branchOut.push(...this.buildSequence(choice.sequence, [{ id: item.id, label, generatedLabel: !choice.alias }]));
-          else branchOut.push({ id: item.id, label, generatedLabel: !choice.alias });
+          if (choice.sequence.length) branchOut.push(...this.buildSequence(choice.sequence, [{ id: item.id, label, generatedLabel: !choice.alias, branch: `choose:${index}` }]));
+          else branchOut.push({ id: item.id, label, generatedLabel: !choice.alias, branch: `choose:${index}` });
         });
-        if (item.default.length) branchOut.push(...this.buildSequence(item.default, [{ id: item.id, label: "Default", generatedLabel: true }]));
-        else branchOut.push({ id: item.id, label: "No match", generatedLabel: true });
+        if (item.default.length) branchOut.push(...this.buildSequence(item.default, [{ id: item.id, label: "Default", generatedLabel: true, branch: "default" }]));
+        else branchOut.push({ id: item.id, label: "No match", generatedLabel: true, branch: "no-match" });
         const merge = this.virtual("merge", "Continue");
         this.connect(branchOut, merge);
         incoming = [{ id: merge }];
@@ -135,8 +143,12 @@ class Builder {
         this.node({ id: item.id, kind: "loop", label: item.summary, generatedLabel: !item.alias, subtitle: metadataSubtitle(item.raw, "Symbolic loop"), ...enablementProps(item.raw) });
         this.connect(incoming, item.id);
         if (item.sequence.length) {
-          const loopOut = this.buildSequence(item.sequence, [{ id: item.id, label: "loop", generatedLabel: true }]);
-          loopOut.forEach((source) => this.edge(source.id, item.id, "repeat", true));
+          const loopOut = this.buildSequence(item.sequence, [{ id: item.id, label: "loop", generatedLabel: true, branch: "loop" }]);
+          // Keep a decision's own outcome visible when it leads straight back to the loop.
+          loopOut.forEach((source) => {
+            const decision = source.branch === "true" || source.branch === "false";
+            this.edge(source.id, item.id, decision ? source.label : "repeat", true, decision ? source.branch : "repeat");
+          });
         }
         incoming = [{ id: item.id, label: "continue", generatedLabel: true }];
       } else if (item.kind === "parallel") {
@@ -144,7 +156,7 @@ class Builder {
         this.connect(incoming, item.id);
         const merge = this.virtual("merge", "Join parallel branches");
         item.branches.forEach((branch, index) => {
-          const out = branch.length ? this.buildSequence(branch, [{ id: item.id, label: `branch ${index + 1}`, generatedLabel: true }]) : [{ id: item.id, label: `branch ${index + 1}`, generatedLabel: true }];
+          const out = branch.length ? this.buildSequence(branch, [{ id: item.id, label: `branch ${index + 1}`, generatedLabel: true, branch: `parallel:${index}` }]) : [{ id: item.id, label: `branch ${index + 1}`, generatedLabel: true, branch: `parallel:${index}` }];
           this.connect(out, merge);
         });
         incoming = [{ id: merge }];
@@ -168,11 +180,11 @@ class Builder {
         const kind: GraphNode["kind"] = item.kind === "wait" ? "wait" : item.kind === "unknown" ? "unknown" : "action";
         this.node({ id: item.id, kind, label: item.summary, generatedLabel: !item.alias, subtitle: metadataSubtitle(item.raw, item.kind === "wait" && item.timeout != null ? `timeout: ${String(item.timeout)}` : undefined), ...enablementProps(item.raw) });
         this.connect(incoming, item.id);
-        if (item.kind === "wait" && item.timeout != null && !item.continueOnTimeout) this.stop([{ id: item.id, label: "timeout", generatedLabel: true }], "Timeout");
-        incoming = [{ id: item.id, label: item.kind === "wait" && item.timeout != null ? "completed" : undefined, generatedLabel: true }];
+        if (item.kind === "wait" && item.timeout != null && !item.continueOnTimeout) this.stop([{ id: item.id, label: "timeout", generatedLabel: true, branch: "timeout" }], "Timeout");
+        incoming = [{ id: item.id, label: item.kind === "wait" && item.timeout != null ? "completed" : undefined, generatedLabel: true, branch: item.kind === "wait" && item.timeout != null ? "completed" : undefined }];
       }
     }
-    return incoming;
+    return [...incoming, ...exits];
   }
 }
 
@@ -196,14 +208,14 @@ export function buildAutomationGraph(automation: AutomationModel): AutomationGra
     builder.node({ id: condition.id, kind: "condition", label: condition.alias || condition.summary, generatedLabel: !condition.alias, subtitle: metadataSubtitle(condition.raw, condition.conditionType), ...enablementProps(condition.raw) });
     builder.connect(incoming, condition.id);
     if (disabled) {
-      incoming = [{ id: condition.id, label: "disabled / skipped", generatedLabel: true }];
+      incoming = [{ id: condition.id, label: "disabled / skipped", generatedLabel: true, branch: "skipped" }];
     } else {
-      builder.stop([{ id: condition.id, label: "false", generatedLabel: true }], "Condition failed");
-      incoming = [{ id: condition.id, label: "true", generatedLabel: true }];
+      builder.stop([{ id: condition.id, label: "false", generatedLabel: true, branch: "false" }], "Condition failed");
+      incoming = [{ id: condition.id, label: "true", generatedLabel: true, branch: "true" }];
     }
   }
 
-  incoming = builder.buildSequence(automation.actions, incoming);
+  incoming = builder.buildSequence(automation.actions, incoming, false);
   if (incoming.length) {
     const end = builder.virtual("end", "Completed");
     builder.connect(incoming, end);

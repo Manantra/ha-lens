@@ -75,6 +75,7 @@ export function sanitizeTraceResult(value: unknown): unknown {
     output.choice = typeof source.choice === "string" ? source.choice.slice(0, 160) : source.choice;
   }
   if (typeof source.timeout === "boolean") output.timeout = source.timeout;
+  if (typeof source.enabled === "boolean") output.enabled = source.enabled;
   if (["string", "number", "boolean"].includes(typeof source.stop)) {
     output.stop = typeof source.stop === "string" ? source.stop.slice(0, 300) : source.stop;
   }
