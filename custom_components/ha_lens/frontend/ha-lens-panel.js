@@ -10,7 +10,9 @@ class HaLensPanel extends HTMLElement {
     this._pendingMessage = null;
     this._messagePort = null;
     this._registryPromise = null;
-    this._relatedCache = new Map();
+    this._loadRequest = 0;
+    this._loading = false;
+    this._automationSignature = null;
     this._iconPathCache = new Map();
     this._automationItems = [];
     this._automationListPromise = null;
@@ -25,14 +27,16 @@ class HaLensPanel extends HTMLElement {
   }
 
   set hass(value) {
+    const statesChanged = value?.states !== this._hass?.states;
     this._hass = value;
+    this._updateMenuButton();
     const previousLanguage = this._language;
     this._language = this._normalizeLanguage(value?.locale?.language || value?.language || navigator.language);
     if (this.isConnected && previousLanguage !== this._language) {
       this._refreshLanguage();
       this._sendLocale();
     }
-    if (this.isConnected && !this._automationListPromise) {
+    if (this.isConnected && statesChanged && !this._automationListPromise) {
       void this._refreshAutomations();
     }
   }
@@ -43,7 +47,9 @@ class HaLensPanel extends HTMLElement {
   }
 
   set narrow(value) {
-    this.toggleAttribute("narrow", Boolean(value));
+    this._narrow = Boolean(value);
+    this.toggleAttribute("narrow", this._narrow);
+    this._updateMenuButton();
   }
 
   connectedCallback() {
@@ -55,6 +61,12 @@ class HaLensPanel extends HTMLElement {
     window.removeEventListener("message", this._onWindowMessage);
     this._messagePort?.close?.();
     this._messagePort = null;
+  }
+
+  /** Without Home Assistant's own header there is no other way to open the sidebar on phones. */
+  _updateMenuButton() {
+    if (!this._menu) return;
+    this._menu.hidden = !(this._narrow || this._hass?.dockedSidebar === "always_hidden");
   }
 
   _viewerUrl() {
@@ -98,15 +110,23 @@ class HaLensPanel extends HTMLElement {
     this._search.placeholder = this._t("Filter automations…");
     this._search.setAttribute("aria-label", this._t("Filter automations…"));
     this._version.title = this._t("Loaded HA Lens integration version") + " " + (this._panel?.config?.version || "");
+    for (const [button, label] of [[this._menu, "Open sidebar"], [this._reloadButton, "Reload automation"]]) {
+      button.title = this._t(label);
+      button.setAttribute("aria-label", this._t(label));
+    }
     this._syncAutomations();
-    const chosen = this._automationItems.find((item) => item.entityId === this._selected);
     this._updateDiagnostics();
+    this._showIdleStatus();
+  }
+
+  _showIdleStatus() {
+    const chosen = this._automationItems.find((item) => item.entityId === this._selected);
     if (chosen) this._setStatus(
       chosen.name + (chosen.unavailable ? " · " + this._t("unavailable in Home Assistant") : "")
-      + (this._diagnosticsText ? " · " + this._diagnosticsText : ""), Boolean(chosen.unavailable));
+      + (this._diagnosticsText ? " · " + this._diagnosticsText : ""), Boolean(chosen.unavailable), true);
     else this._setStatus(this._automationItems.length
       ? this._t("Read-only") + " · " + this._diagnosticsText
-      : this._t("Read-only · select an automation"), false);
+      : this._t("No automations loaded by Home Assistant"), false, true);
   }
 
   _sendLocale() {
@@ -225,6 +245,28 @@ class HaLensPanel extends HTMLElement {
           text-align: right;
         }
 
+        .tool {
+          flex: 0 0 38px;
+          height: 38px;
+          padding: 0;
+          border: 1px solid #343b4a;
+          border-radius: 9px;
+          color: #e9eefc;
+          background: #181d27;
+          font-size: 18px;
+          line-height: 1;
+          cursor: pointer;
+        }
+
+        .tool:disabled {
+          opacity: .45;
+          cursor: default;
+        }
+
+        .tool[hidden] {
+          display: none;
+        }
+
         .status[data-error="true"] {
           color: #ff9ca7;
         }
@@ -245,7 +287,12 @@ class HaLensPanel extends HTMLElement {
           }
 
           .brand {
-            width: 100%;
+            flex: 1 0 calc(100% - 60px);
+          }
+
+          .automation-search {
+            flex: 1 0 100%;
+            max-width: none;
           }
 
           select {
@@ -261,11 +308,13 @@ class HaLensPanel extends HTMLElement {
       </style>
       <div class="shell">
         <div class="toolbar">
+          <button class="tool menu" type="button" hidden>☰</button>
           <div class="brand"><img class="brand-icon" src="/ha_lens_static/brand/icon.png" alt="" aria-hidden="true" /><span class="brand-name">HA Lens</span><small class="version"></small></div>
           <input class="automation-search" type="search" placeholder="Filter automations…" aria-label="Filter automations" />
           <select aria-label="Home Assistant automation">
             <option value="">Select an automation…</option>
           </select>
+          <button class="tool reload" type="button" disabled>⟳</button>
           <div class="status">Read-only · select an automation</div>
         </div>
         <iframe title="HA Lens automation analyzer" sandbox="allow-scripts allow-downloads"></iframe>
@@ -275,6 +324,12 @@ class HaLensPanel extends HTMLElement {
     this._search = this.shadowRoot.querySelector(".automation-search");
     this._select = this.shadowRoot.querySelector("select");
     this._status = this.shadowRoot.querySelector(".status");
+    this._menu = this.shadowRoot.querySelector(".menu");
+    this._reloadButton = this.shadowRoot.querySelector(".reload");
+    this._updateMenuButton();
+    this._menu.addEventListener("click", () =>
+      this.dispatchEvent(new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true })));
+    this._reloadButton.addEventListener("click", () => void this._reload());
     this._version = this.shadowRoot.querySelector(".version");
     this._brandIcon = this.shadowRoot.querySelector(".brand-icon");
     this._frame = this.shadowRoot.querySelector("iframe");
@@ -323,7 +378,7 @@ class HaLensPanel extends HTMLElement {
         const states = Object.values(this._hass.states || {})
           .filter((state) => typeof state?.entity_id === "string" && state.entity_id.startsWith("automation."));
 
-        this._automationItems = states
+        const items = states
           .map((state) => ({
             entityId: state.entity_id,
             name: state.attributes?.friendly_name || state.entity_id,
@@ -331,21 +386,23 @@ class HaLensPanel extends HTMLElement {
           }))
           .sort((left, right) => left.name.localeCompare(right.name));
 
-        this._updateDiagnostics();
+        // Home Assistant hands over a new state object for every state change of any entity.
+        // Rebuilding the picker each time would close it and wipe messages such as errors.
+        const signature = JSON.stringify(items);
+        if (signature === this._automationSignature) return;
+        this._automationSignature = signature;
+        this._automationItems = items;
 
+        this._updateDiagnostics();
         this._syncAutomations();
-        this._setStatus(
-          this._automationItems.length
-            ? this._t("Read-only") + " · " + this._diagnosticsText
-            : this._t("No automations loaded by Home Assistant"),
-          false,
-        );
+        if (!this._loading && !this._stickyStatus) this._showIdleStatus();
       })
       .catch((error) => {
         console.error("HA Lens could not list automations", error);
         const message = error?.message || error?.code || String(error);
         this._setStatus(`${this._t("Could not list automations")}: ${message}`, true);
         this._automationItems = [];
+        this._automationSignature = null;
         this._syncAutomations();
       })
       .finally(() => {
@@ -406,9 +463,7 @@ class HaLensPanel extends HTMLElement {
 
   async _automationRelated(entityId) {
     if (!this._hass?.callWS) return {};
-    if (this._relatedCache.has(entityId)) return this._relatedCache.get(entityId);
-
-    const promise = this._hass.callWS({
+    return this._hass.callWS({
       type: "search/related",
       item_type: "automation",
       item_id: entityId,
@@ -416,8 +471,6 @@ class HaLensPanel extends HTMLElement {
       console.warn("HA Lens could not load Home Assistant related references", error);
       return {};
     });
-    this._relatedCache.set(entityId, promise);
-    return promise;
   }
 
   _compactString(value, maxLength = 600) {
@@ -531,18 +584,29 @@ class HaLensPanel extends HTMLElement {
     if (!this._hass?.callWS) return { areas: [], devices: [], entities: [], floors: [], labels: [] };
 
     if (!this._registryPromise) {
-      this._registryPromise = Promise.all([
-        this._hass.callWS({ type: "config/area_registry/list" }),
-        this._hass.callWS({ type: "config/device_registry/list" }),
-        this._hass.callWS({ type: "config/entity_registry/list" }),
-        this._hass.callWS({ type: "config/floor_registry/list" }),
-        this._hass.callWS({ type: "config/label_registry/list" }),
-      ])
-        .then(([areas, devices, entities, floors, labels]) => ({ areas, devices, entities, floors, labels }))
-        .catch((error) => {
-          console.warn("HA Lens could not load registry metadata", error);
-          return { areas: [], devices: [], entities: [], floors: [], labels: [] };
-        });
+      const requests = {
+        areas: { type: "config/area_registry/list" },
+        devices: { type: "config/device_registry/list" },
+        entities: { type: "config/entity_registry/list" },
+        floors: { type: "config/floor_registry/list" },
+        labels: { type: "config/label_registry/list" },
+      };
+      let complete = true;
+      const promise = Promise.all(Object.entries(requests).map(async ([key, request]) => {
+        try {
+          return [key, await this._hass.callWS(request)];
+        } catch (error) {
+          complete = false;
+          console.warn(`HA Lens could not load ${request.type}`, error);
+          return [key, []];
+        }
+      })).then((entries) => {
+        // Try failed registries again next time instead of caching the gap.
+        if (!complete && this._registryPromise === promise) this._registryPromise = null;
+        return Object.fromEntries(entries);
+      });
+      this._registryPromise = promise;
+      return promise;
     }
 
     return this._registryPromise;
@@ -869,12 +933,22 @@ class HaLensPanel extends HTMLElement {
     return output;
   }
 
+  async _reload() {
+    if (!this._selected) return;
+    this._registryPromise = null;
+    await this._loadAutomation(this._selected);
+  }
+
   async _loadAutomation(entityId) {
+    const request = ++this._loadRequest;
+    const isCurrent = () => request === this._loadRequest;
+    if (this._reloadButton) this._reloadButton.disabled = false;
     if (!this._hass?.callWS) {
       this._setStatus(this._t("Home Assistant WebSocket API is unavailable."), true);
       return;
     }
 
+    this._loading = true;
     this._setStatus(this._t("Loading automation…"), false);
 
     try {
@@ -889,6 +963,8 @@ class HaLensPanel extends HTMLElement {
       const resolvedReferences = this._relatedWithRuntimeTargets(related, traces);
       const entityMetadata = await this._entityMetadata(config, resolvedReferences, registryData);
       const targetMetadata = this._targetMetadata(config, resolvedReferences, registryData, entityMetadata);
+      // Another automation was picked meanwhile; its answer must not be overwritten.
+      if (!isCurrent()) return;
 
       this._pendingMessage = {
         type: "ha-lens:automation",
@@ -907,15 +983,9 @@ class HaLensPanel extends HTMLElement {
       };
 
       this._sendPending();
-      const selectedLabel = selected ? selected.name : entityId;
-      const availabilityLabel = selected?.unavailable ? " · " + this._t("unavailable in Home Assistant") : "";
-      this._setStatus(
-        this._diagnosticsText
-          ? `${selectedLabel}${availabilityLabel} · ${this._diagnosticsText}`
-          : `${selectedLabel}${availabilityLabel}`,
-        Boolean(selected?.unavailable),
-      );
+      this._showIdleStatus();
     } catch (error) {
+      if (!isCurrent()) return;
       console.error("HA Lens could not load the automation", error);
       const message =
         error?.message
@@ -923,6 +993,8 @@ class HaLensPanel extends HTMLElement {
         || (typeof error === "string" ? error : null)
         || "Unknown Home Assistant WebSocket error";
       this._setStatus(`${this._t("Could not read automation")}: ${message}`, true);
+    } finally {
+      if (isCurrent()) this._loading = false;
     }
   }
 
@@ -970,7 +1042,9 @@ class HaLensPanel extends HTMLElement {
     if (event.data?.type === "ha-lens:ready") this._sendPending();
   }
 
-  _setStatus(message, error) {
+  _setStatus(message, error, idle = false) {
+    // An idle status may be replaced by list updates; an error stays until the next action.
+    this._stickyStatus = Boolean(error) && !idle;
     if (!this._status) return;
     this._status.textContent = message;
     this._status.dataset.error = error ? "true" : "false";

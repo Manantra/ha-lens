@@ -9,7 +9,7 @@ from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.http import HomeAssistantView
+from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
 
 from .const import (
     DOMAIN,
@@ -37,10 +37,21 @@ class HaLensViewerView(HomeAssistantView):
 
     async def get(self, request: web.Request, path: str) -> web.FileResponse:
         """Serve a bundled viewer file without allowing path traversal."""
-        requested = (self._viewer_path / (path or "index.html")).resolve()
-        if not requested.is_relative_to(self._viewer_path) or not requested.is_file():
+        hass = request.app[KEY_HASS]
+        requested = await hass.async_add_executor_job(self._resolve, path)
+        if requested is None:
             raise web.HTTPNotFound
         return web.FileResponse(requested)
+
+    def _resolve(self, path: str) -> Path | None:
+        """Return the bundled file for a request path, or None if there is none."""
+        try:
+            requested = (self._viewer_path / (path or "index.html")).resolve()
+        except (OSError, ValueError):  # For example an embedded null byte
+            return None
+        if not requested.is_relative_to(self._viewer_path) or not requested.is_file():
+            return None
+        return requested
 
 
 def _integration_version() -> str:
@@ -57,7 +68,8 @@ def _integration_version() -> str:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up HA Lens from a config entry."""
     data = hass.data.setdefault(DOMAIN, {})
-    version = _integration_version()
+    # Reading the manifest touches the disk, which Home Assistant forbids in the event loop.
+    version = await hass.async_add_executor_job(_integration_version)
 
     frontend_path = Path(__file__).parent / "frontend"
     if not data.get("static_registered"):
