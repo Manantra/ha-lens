@@ -506,6 +506,7 @@ export function App() {
     setAutomationReferences({});
     setTrace(null);
     setTriggerDiagnostic(null);
+    setTraceUnavailableReason(null);
     setHomeAssistantUnavailable(false);
     setShowTrace(false);
     setSelectedTraceNodeId(null);
@@ -584,7 +585,7 @@ export function App() {
           <select aria-label={t("Language")} value={language} onChange={(event) => setLanguage(normalizeLanguage(event.target.value))} style={{maxWidth: 135, flex: "0 0 auto"}}>
             {LANGUAGE_CODES.map((code) => <option key={code} value={code}>{LANGUAGE_LABELS[code]}</option>)}
           </select>
-          <button className="ghost" onClick={() => { setYaml(sampleAutomation); setBaselineYaml(sampleAutomation); setEntityMetadata({}); setTargetMetadata({}); setAutomationReferences({}); setTrace(null); setTriggerDiagnostic(null); setHomeAssistantUnavailable(false); setShowTrace(false); setSelectedTraceNodeId(null); setSelectedDiffNodeId(null); setLintEnabled(false); }}>{t("Load example")}</button>
+          <button className="ghost" onClick={() => { setYaml(sampleAutomation); setBaselineYaml(sampleAutomation); resetCompanionContext(); }}>{t("Load example")}</button>
           <button className="ghost" disabled={!result.ok} onClick={() => void copyMermaid()}>{t(copyStatus === "copied" ? "Mermaid copied ✓" : copyStatus === "failed" ? "Copy failed" : "Copy Mermaid")}</button>
           <button className="ghost" disabled={!result.ok || !!exporting} onClick={() => void handleExport("svg")}>{t(exporting === "svg" ? "Exporting…" : "Export SVG")}</button>
           <button className="ghost" disabled={!result.ok || !!exporting} onClick={() => void handleExport("png")}>{t(exporting === "png" ? "Exporting…" : "Export PNG")}</button>
@@ -616,7 +617,7 @@ export function App() {
               </button>
             </div>
           </div>
-          <textarea wrap="off" value={yaml} onChange={(event) => { setYaml(event.target.value); setEntityMetadata({}); setTargetMetadata({}); setAutomationReferences({}); setTrace(null); setTriggerDiagnostic(null); setHomeAssistantUnavailable(false); setShowTrace(false); setSelectedTraceNodeId(null); setSelectedDiffNodeId(null); setSelectedPath(null); setSelectedEntity(null); setLintEnabled(false); }} spellCheck={false} />
+          <textarea wrap="off" value={yaml} onChange={(event) => { setYaml(event.target.value); resetCompanionContext(); }} spellCheck={false} />
         </aside>
 
         <section className="graph-panel panel">
@@ -672,7 +673,7 @@ export function App() {
                   </button>
                 </div>
               )}
-              <span>{result.ok ? `${result.paths.length} ${t("paths")}` : t("Waiting for valid YAML")}</span>
+              <span>{result.ok ? formatQuantity(result.paths.length, "paths", language) : t("Waiting for valid YAML")}</span>
             </div>
           </div>
           <div className={`graph-area ${entityFocus ? "has-entity-focus" : ""}`}>
@@ -944,7 +945,7 @@ export function App() {
                   {t("The loaded Home Assistant version is captured automatically as the baseline. Edit or paste YAML locally to compare it without writing anything back.")}
                 </div>
                 {!baselineResult.ok ? (
-                  <div className="notice">Baseline YAML could not be parsed: {baselineResult.error}</div>
+                  <div className="notice">{t("Baseline YAML could not be parsed")}: {baselineResult.error}</div>
                 ) : automationDiff ? (
                   <>
                     <div className="diff-stat-grid">

@@ -5,8 +5,12 @@ import type { DiffStatus } from "./automationDiff";
 import { LensNode } from "./LensNode";
 import { localizeGeneratedEdgeLabel, type Language } from "./i18n";
 import { layoutGraph } from "./layout";
+import { RoutedEdge } from "./RoutedEdge";
 
 const nodeTypes = { lens: LensNode };
+const edgeTypes = { routed: RoutedEdge };
+/** Space for the legend that floats over the top of the canvas. */
+const LEGEND_HEIGHT = 52;
 
 export interface TraceNodeBadge {
   label: string;
@@ -59,6 +63,7 @@ export function AutomationGraph({
   const [edges, setEdges] = useState<Edge[]>([]);
   const [flow, setFlow] = useState<ReactFlowInstance<Node, Edge> | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const legendVisible = traceCoverageActive || diffActive;
   const generatedEdgeIds = useMemo(() => new Set(graph.edges.filter((edge) => edge.generatedLabel).map((edge) => edge.id)), [graph]);
   const structuralNodeIds = useMemo(
     () => new Set(
@@ -75,7 +80,7 @@ export function AutomationGraph({
       if (cancelled) return;
       setNodes(layout.nodes);
       setEdges(layout.edges);
-    });
+    }).catch((error) => console.error("HA Lens graph layout failed", error));
     return () => {
       cancelled = true;
     };
@@ -96,7 +101,7 @@ export function AutomationGraph({
 
         const rect = container.getBoundingClientRect();
         const horizontalPadding = 32;
-        const topPadding = 28;
+        const topPadding = legendVisible ? LEGEND_HEIGHT : 28;
         const usableWidth = Math.max(1, rect.width - horizontalPadding * 2);
         const zoom = Math.min(1.35, Math.max(0.2, usableWidth / bounds.width));
         const x = (rect.width - bounds.width * zoom) / 2 - bounds.x * zoom;
@@ -108,7 +113,7 @@ export function AutomationGraph({
 
       void flow.fitView({
         nodes,
-        padding: 0.18,
+        padding: { top: legendVisible ? `${LEGEND_HEIGHT}px` : "28px", right: "28px", bottom: "28px", left: "56px" },
         duration: 260,
         minZoom: 0.2,
         maxZoom: 1.35,
@@ -116,7 +121,7 @@ export function AutomationGraph({
     }, 120);
 
     return () => window.clearTimeout(timer);
-  }, [fitMode, flow, focusNodeIds, nodes, refitKey]);
+  }, [fitMode, flow, focusNodeIds, legendVisible, nodes, refitKey]);
 
   const displayNodes = useMemo(
     () => nodes.map((node) => {
@@ -157,6 +162,8 @@ export function AutomationGraph({
 
       return {
         ...edge,
+        // Branches share segments; the path that ran must stay visible on top.
+        zIndex: executed ? 1 : 0,
         label: generatedEdgeIds.has(edge.id) && typeof edge.label === "string" ? localizeGeneratedEdgeLabel(edge.label, language) : edge.label,
         className: [
           highlightedNodeIds.size && !(highlightedNodeIds.has(edge.source) && highlightedNodeIds.has(edge.target)) ? "is-dimmed" : "",
@@ -176,6 +183,7 @@ export function AutomationGraph({
         nodes={displayNodes}
         edges={displayEdges}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
         onInit={setFlow}
         minZoom={0.15}
         maxZoom={1.8}

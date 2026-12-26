@@ -99,40 +99,47 @@ export function localizeNarrative(text: string, language: Language, userTexts?: 
 }
 
 /** Human-facing quantities use locale-specific noun forms instead of English-style plural suffixes. */
-export type QuantityKind = "entities" | "execution paths" | "decision points";
+export type QuantityKind = "paths" | "entities" | "execution paths" | "decision points";
 type Forms = readonly [string, string, string, string]; // one, few, many, other
 const QUANTITIES: Record<Language, Record<QuantityKind, Forms>> = {
   en: {
+    paths: ["path", "paths", "paths", "paths"],
     entities: ["entity", "entities", "entities", "entities"],
     "execution paths": ["execution path", "execution paths", "execution paths", "execution paths"],
     "decision points": ["decision point", "decision points", "decision points", "decision points"],
   },
   de: {
+    paths: ["Pfad", "Pfade", "Pfade", "Pfade"],
     entities: ["Entität", "Entitäten", "Entitäten", "Entitäten"],
     "execution paths": ["Ausführungspfad", "Ausführungspfade", "Ausführungspfade", "Ausführungspfade"],
     "decision points": ["Entscheidungspunkt", "Entscheidungspunkte", "Entscheidungspunkte", "Entscheidungspunkte"],
   },
   es: {
+    paths: ["recorrido", "recorridos", "recorridos", "recorridos"],
     entities: ["entidad", "entidades", "entidades", "entidades"],
     "execution paths": ["recorrido de ejecución", "recorridos de ejecución", "recorridos de ejecución", "recorridos de ejecución"],
     "decision points": ["punto de decisión", "puntos de decisión", "puntos de decisión", "puntos de decisión"],
   },
   pt: {
+    paths: ["percurso", "percursos", "percursos", "percursos"],
     entities: ["entidade", "entidades", "entidades", "entidades"],
     "execution paths": ["percurso de execução", "percursos de execução", "percursos de execução", "percursos de execução"],
     "decision points": ["ponto de decisão", "pontos de decisão", "pontos de decisão", "pontos de decisão"],
   },
   tr: {
+    paths: ["yol", "yol", "yol", "yol"],
     entities: ["varlık", "varlık", "varlık", "varlık"],
     "execution paths": ["çalışma yolu", "çalışma yolu", "çalışma yolu", "çalışma yolu"],
     "decision points": ["karar noktası", "karar noktası", "karar noktası", "karar noktası"],
   },
   pl: {
+    paths: ["ścieżka", "ścieżki", "ścieżek", "ścieżki"],
     entities: ["encja", "encje", "encji", "encji"],
     "execution paths": ["ścieżka wykonania", "ścieżki wykonania", "ścieżek wykonania", "ścieżki wykonania"],
     "decision points": ["punkt decyzyjny", "punkty decyzyjne", "punktów decyzyjnych", "punktu decyzyjnego"],
   },
   ru: {
+    paths: ["путь", "пути", "путей", "пути"],
     entities: ["сущность", "сущности", "сущностей", "сущности"],
     "execution paths": ["путь выполнения", "пути выполнения", "путей выполнения", "пути выполнения"],
     "decision points": ["точка принятия решений", "точки принятия решений", "точек принятия решений", "точки принятия решений"],

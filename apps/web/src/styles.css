@@ -1157,3 +1157,25 @@ button.ghost { background: transparent; color: #dce3f5; }
 .lens-node__dynamic-enabled-badge { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .diff-header { flex-wrap: wrap; }
 .diff-baseline-button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+
+
+/* Long labels: clamp to the height reserved in layout.ts (full text is in the tooltip) */
+.lens-node__label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+/* Keep every tool and tab reachable when Home Assistant's sidebar narrows the panels */
+.yaml-panel { grid-template-rows: auto minmax(0, 1fr); }
+.yaml-panel .panel__header { height: auto; min-height: 46px; flex-wrap: wrap; gap: 4px 8px; padding-block: 6px; }
+.yaml-panel__tools { flex-wrap: wrap; }
+.inspector { grid-template-rows: auto minmax(0, 1fr); }
+.tabs { flex-wrap: wrap; overflow-x: visible; }
+.graph-panel { grid-template-rows: auto minmax(0, 1fr); }
+.graph-panel .panel__header { height: auto; min-height: 46px; gap: 4px 10px; padding-block: 6px; }
+.graph-panel .panel__header > strong { min-width: 0; overflow-wrap: anywhere; }
+.panel__header-actions { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; }
+.panel__header-actions button, .panel__header-actions > span { white-space: nowrap; }
