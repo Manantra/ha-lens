@@ -1,15 +1,10 @@
 import { toPng, toSvg } from "html-to-image";
+import { fileSlug } from "./snapshot";
 
 export type GraphExportFormat = "png" | "svg";
 
-function safeFilename(value: string): string {
-  const slug = value
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-
-  return slug || "home-assistant-automation";
+export function safeFilename(value: string): string {
+  return fileSlug(value) || "home-assistant-automation";
 }
 
 export async function exportAutomationGraph(title: string, format: GraphExportFormat): Promise<void> {

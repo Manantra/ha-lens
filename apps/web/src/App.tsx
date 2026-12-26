@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { analyzeAutomation, explainAutomation } from "@ha-lens/analyzer";
 import { buildAutomationGraph } from "@ha-lens/graph";
 import { automationGraphToMermaid } from "@ha-lens/exporter";
-import { parseAutomationYaml, serializeAutomationYaml } from "@ha-lens/parser";
+import { collectUserTexts, parseAutomationYaml, serializeAutomationYaml } from "@ha-lens/parser";
 import { enumerateExecutionPaths } from "@ha-lens/paths";
 import type { ExecutionPath } from "@ha-lens/model";
 import { exportAutomationGraph, type GraphExportFormat } from "./exportGraph";
@@ -293,6 +293,11 @@ export function App() {
       : null,
     [baselineResult, result],
   );
+
+  const userTexts = useMemo(() => new Set([
+    ...(result.ok ? collectUserTexts(result.automation) : []),
+    ...(baselineResult.ok ? collectUserTexts(baselineResult.automation) : []),
+  ]), [baselineResult, result]);
 
   const diffActive = tab === "diff" && Boolean(automationDiff);
 
@@ -801,11 +806,11 @@ export function App() {
                 {result.paths.map((path) => (
                   <button key={path.id} className={`path-card ${selectedPath?.id === path.id ? "is-active" : ""}`} onClick={() => { setSelectedEntity(null); setSelectedPath(selectedPath?.id === path.id ? null : path); }}>
                     <span className={`outcome outcome--${path.outcome}`}>{t(path.outcome)}</span>
-                    <strong>{localizeNarrative(path.title, language)}</strong>
+                    <strong>{localizeNarrative(path.title, language, userTexts)}</strong>
                     <span>{path.steps.length} {t("steps")}</span>
                   </button>
                 ))}
-                {selectedPath && <ol className="path-steps">{selectedPath.steps.map((step, index) => <li key={`${step.nodeId}-${index}`}><strong>{localizeNarrative(step.label, language)}</strong>{step.detail && <span>{localizeNarrative(step.detail, language)}</span>}</li>)}</ol>}
+                {selectedPath && <ol className="path-steps">{selectedPath.steps.map((step, index) => <li key={`${step.nodeId}-${index}`}><strong>{localizeNarrative(step.label, language, userTexts)}</strong>{step.detail && <span>{localizeNarrative(step.detail, language)}</span>}</li>)}</ol>}
               </div>
             ) : tab === "entities" ? (
               <>
@@ -964,13 +969,13 @@ export function App() {
                             >
                               <span className={`diff-change__status diff-change__status--${change.status}`}>{t(change.status[0].toUpperCase() + change.status.slice(1))}</span>
                               <span className="diff-change__body">
-                                <strong>{localizeNarrative(change.label, language)}</strong>
+                                <strong>{localizeNarrative(change.label, language, userTexts)}</strong>
                                 <small>{t(change.kind)}{change.detail ? ` · ${localizeNarrative(change.detail, language)}` : ""}</small>
                                 {change.beforeLabel && change.afterLabel && change.beforeLabel !== change.afterLabel && (
                                   <span className="diff-change__transition">
-                                    <span>{localizeNarrative(change.beforeLabel, language)}</span>
+                                    <span>{localizeNarrative(change.beforeLabel, language, userTexts)}</span>
                                     <b>→</b>
-                                    <span>{localizeNarrative(change.afterLabel, language)}</span>
+                                    <span>{localizeNarrative(change.afterLabel, language, userTexts)}</span>
                                   </span>
                                 )}
                               </span>
@@ -1046,13 +1051,13 @@ export function App() {
                       >
                         <span className="trace-step__number">{index + 1}</span>
                         <span className="trace-step__body">
-                          <strong>{localizeNarrative(semanticLabel || node?.label || step.path, language)}</strong>
+                          <strong>{localizeNarrative(semanticLabel || node?.label || step.path, language, userTexts)}</strong>
                           {traceContext.length > 0 && (
                             <span className="trace-step__context" title={traceContext.join(" → ")}>
                               {traceContext.map((part, contextIndex) => (
                                 <span key={`${part}-${contextIndex}`}>
                                   {contextIndex > 0 && <i aria-hidden="true">→</i>}
-                                  <b>{localizeNarrative(part, language)}</b>
+                                  <b>{localizeNarrative(part, language, userTexts)}</b>
                                 </span>
                               ))}
                             </span>

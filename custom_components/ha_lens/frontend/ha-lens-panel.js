@@ -473,10 +473,23 @@ class HaLensPanel extends HTMLElement {
     );
   }
 
+  /** Mirrors the static extraction of the viewer so that every listed entity gets metadata. */
   _collectEntityIds(value, output = new Set()) {
     if (typeof value === "string") {
-      for (const match of value.matchAll(/\b(?:states|is_state|is_state_attr|state_attr|has_value|expand)\(\s*["']([a-z0-9_]+\.[a-z0-9_]+)["']/gi)) {
-        output.add(match[1]);
+      if (!/[{\[|(.]/.test(value)) return output;
+      const helper = "states|is_state|is_state_attr|state_attr|state_translated|state_attr_translated|has_value|expand|device_id|device_name|area_id|area_name|floor_id|floor_name|labels|config_entry_id|is_hidden_entity";
+      const quoted = "[\"']([a-z_][a-z0-9_]*\\.[a-z0-9_]+)[\"']";
+      for (const source of [
+        `\\b(?:${helper})\\(\\s*${quoted}`,
+        `\\bstates\\[\\s*${quoted}\\s*\\]`,
+        `${quoted}\\s*\\|\\s*(?:${helper})\\b`,
+      ]) {
+        for (const match of value.matchAll(new RegExp(source, "gi"))) output.add(match[1]);
+      }
+      for (const pattern of [/\bexpand\(([^)]*)\)/gi, /\[([^\]]*)\]\s*\|\s*expand\b/gi]) {
+        for (const match of value.matchAll(pattern)) {
+          for (const entity of match[1].matchAll(new RegExp(quoted, "gi"))) output.add(entity[1]);
+        }
       }
       for (const match of value.matchAll(/\bstates\.([a-z0-9_]+)\.([a-z0-9_]+)\b/gi)) {
         output.add(`${match[1]}.${match[2]}`);
@@ -491,22 +504,18 @@ class HaLensPanel extends HTMLElement {
 
     if (value && typeof value === "object") {
       for (const [key, child] of Object.entries(value)) {
-        if (key === "entity_id") {
-          const values = Array.isArray(child) ? child : [child];
-          for (const entityId of values) {
-            if (
-              typeof entityId === "string"
-              && (
-                /^[a-z0-9_]+\.[a-z0-9_]+$/i.test(entityId)
-                || /^[a-f0-9]{20,}$/i.test(entityId)
-              )
-            ) {
-              output.add(entityId);
+        if (["entity_id", "at", "above", "below", "zone", "scene"].includes(key)) {
+          for (const item of Array.isArray(child) ? child : [child]) {
+            if (typeof item !== "string") continue;
+            for (const id of item.split(",").map((part) => part.trim())) {
+              if (
+                /^[a-z_][a-z0-9_]*\.[a-z0-9_]+$/i.test(id)
+                || (key === "entity_id" && /^[a-f0-9]{20,}$/i.test(id))
+              ) {
+                output.add(id);
+              }
             }
           }
-        }
-        if (key === "scene" && typeof child === "string" && /^[a-z0-9_]+\.[a-z0-9_]+$/i.test(child)) {
-          output.add(child);
         }
         if ((key === "action" || key === "service") && this._isDirectScriptAction(child)) {
           output.add(child);

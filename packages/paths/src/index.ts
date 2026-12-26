@@ -168,7 +168,7 @@ export function enumerateExecutionPaths(automation: AutomationModel, maxPaths = 
     ? enabledTriggers.map((trigger) => ({
         steps: [{
           nodeId: trigger.id,
-          label: trigger.summary,
+          label: trigger.alias || trigger.summary,
           detail: getEnablementState(trigger.raw) === "dynamic"
             ? "enabled template must evaluate true at runtime"
             : undefined,
@@ -180,6 +180,7 @@ export function enumerateExecutionPaths(automation: AutomationModel, maxPaths = 
   let active = triggerStates;
   const terminal: PathState[] = [];
   for (const condition of automation.conditions) {
+    const summary = condition.alias || condition.summary;
     const enablement = getEnablementState(condition.raw);
     if (enablement === "disabled") continue;
     const nextActive: PathState[] = [];
@@ -187,12 +188,12 @@ export function enumerateExecutionPaths(automation: AutomationModel, maxPaths = 
       if (enablement === "dynamic") {
         nextActive.push(cloneWith(state, {
           nodeId: condition.id,
-          label: `${condition.summary} → skipped`,
+          label: `${summary} → skipped`,
           detail: "enabled template evaluated false at runtime",
         }));
       }
-      nextActive.push(cloneWith(state, { nodeId: condition.id, label: `${condition.summary} → true` }));
-      const failed = cloneWith(state, { nodeId: condition.id, label: `${condition.summary} → false`, detail: "Top-level condition stops the automation" });
+      nextActive.push(cloneWith(state, { nodeId: condition.id, label: `${summary} → true` }));
+      const failed = cloneWith(state, { nodeId: condition.id, label: `${summary} → false`, detail: "Top-level condition stops the automation" });
       terminal.push({ ...failed, terminal: true, outcome: "stopped" });
     }
     active = bounded(nextActive, maxPaths);

@@ -77,7 +77,8 @@ const NARRATIVE_PATTERNS: Array<[RegExp, string, string[]]> = [
 ];
 
 /** Localize only known HA Lens-generated prose patterns; never rewrite user-supplied YAML, aliases or IDs. */
-export function localizeNarrative(text: string, language: Language): string {
+export function localizeNarrative(text: string, language: Language, userTexts?: ReadonlySet<string>): string {
+  if (userTexts?.has(text)) return text;
   const exact = translate(text, language);
   if (exact !== text || language === "en") return exact;
 
@@ -90,8 +91,11 @@ export function localizeNarrative(text: string, language: Language): string {
   }
 
   const suffix = text.match(/^(.*) → (true|false|default|no match|skipped|completed|timeout)$/);
-  if (suffix) return suffix[1] + " → " + translate(suffix[2], language);
-  return text;
+  if (suffix) {
+    const base = userTexts?.has(suffix[1]) ? suffix[1] : localizeGeneratedGraphLabel(suffix[1], language);
+    return base + " → " + translate(suffix[2], language);
+  }
+  return localizeGeneratedGraphLabel(text, language);
 }
 
 /** Human-facing quantities use locale-specific noun forms instead of English-style plural suffixes. */
@@ -186,6 +190,9 @@ export function localizeGeneratedGraphSubtitle(subtitle: string, language: Langu
     if (exact !== part) return exact;
     if (part.startsWith("Device action · ")) {
       return translate("Device action", language) + part.slice("Device action".length);
+    }
+    if (part.startsWith("Except → ")) {
+      return translate("Except", language) + part.slice("Except".length);
     }
     if (part.startsWith("Response → ")) {
       return translate("Response", language) + part.slice("Response".length);

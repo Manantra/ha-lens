@@ -79,9 +79,11 @@ const targetKeyKinds: Array<[string, TargetReferenceKind]> = [
 
 function targetIds(value: unknown): string[] {
   return asList(value)
-    .filter((item): item is string => typeof item === "string" && Boolean(item.trim()))
+    .filter((item): item is string => typeof item === "string")
+    .filter((item) => !item.includes("{{") && !item.includes("{%"))
+    .flatMap((item) => item.split(","))
     .map((item) => item.trim())
-    .filter((item) => !item.includes("{{") && !item.includes("{%"));
+    .filter(Boolean);
 }
 
 function extractTargets(raw: UnknownRecord): TargetReference[] {
@@ -97,6 +99,8 @@ function extractTargets(raw: UnknownRecord): TargetReference[] {
   };
   addFrom(raw);
   addFrom(asRecord(raw.target));
+  // Older action calls name their target inside `data`.
+  if (raw.action != null || raw.service != null) addFrom(asRecord(raw.data));
   return [...buckets.entries()].map(([kind, ids]) => ({ kind, ids: [...ids] }));
 }
 
@@ -576,7 +580,7 @@ function parseSequenceItem(value: unknown, id: string, depth = 0): SequenceItem 
   const action = raw.action ?? raw.service ?? raw.service_template;
   if (typeof action === "string") {
     const target = asRecord(raw.target);
-    const entity = entityText(target.entity_id ?? raw.entity_id);
+    const entity = entityText(target.entity_id ?? raw.entity_id ?? asRecord(raw.data).entity_id);
     const directScript = directScriptEntity(action);
     const scriptTarget = action === "script.turn_on" ? entity : directScript;
     return {
@@ -666,6 +670,22 @@ export function parseAutomationYaml(source: string): ParseResult {
   return { automation, warnings };
 }
 
+
+/** All texts the user wrote as an alias anywhere in the automation. They must never be translated. */
+export function collectUserTexts(automation: AutomationModel): Set<string> {
+  const output = new Set<string>();
+  const visitValue = (value: unknown) => {
+    if (Array.isArray(value)) value.forEach(visitValue);
+    else if (value && typeof value === "object") {
+      for (const [key, child] of Object.entries(value)) {
+        if (key === "alias" && typeof child === "string") output.add(child);
+        else visitValue(child);
+      }
+    }
+  };
+  visitValue(automation.raw);
+  return output;
+}
 
 /**
  * Home Assistant reads YAML 1.1, where unquoted `on`, `10:30:00` or `1_000` are not strings.

@@ -73,12 +73,21 @@ export function parseAutomationSnapshot(source: string): HaLensSnapshot {
   };
 }
 
-export function snapshotFilename(alias: string): string {
-  const slug = cleanAlias(alias)
+/** Drop accents (für → fur) but keep other scripts such as Cyrillic readable. */
+export function fileSlug(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/ß/g, "ss")
+    .replace(/ı/g, "i")
+    .replace(/ł/g, "l")
     .normalize("NFKD")
-    .replace(/[^a-zA-Z0-9._-]+/g, "-")
+    .replace(/(\p{Script=Latin})\p{M}+/gu, "$1")
+    .normalize("NFC")
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
     .replace(/^-+|-+$/g, "")
-    .slice(0, 80)
-    .toLowerCase();
-  return `${slug || "automation"}.ha-lens.json`;
+    .slice(0, 80);
+}
+
+export function snapshotFilename(alias: string): string {
+  return `${fileSlug(cleanAlias(alias)) || "automation"}.ha-lens.json`;
 }

@@ -1,13 +1,32 @@
 import { booleanOption, compactValue, getEnablementState, hasDynamicTarget } from "@ha-lens/model";
 import type { AnalysisResult, AutomationModel, ConditionNode, Insight, SequenceItem, TargetReference, TargetReferenceKind, TriggerNode, UnknownRecord } from "@ha-lens/model";
 
-const entityHelperPattern = /\b(?:states|is_state|is_state_attr|state_attr|has_value|expand)\(\s*["']([a-z0-9_]+\.[a-z0-9_]+)["']/gi;
+const entityHelper = "states|is_state|is_state_attr|state_attr|state_translated|state_attr_translated|has_value|expand|device_id|device_name|area_id|area_name|floor_id|floor_name|labels|config_entry_id|is_hidden_entity";
+const quotedEntity = `["']([a-z_][a-z0-9_]*\\.[a-z0-9_]+)["']`;
+const templateEntityPatterns = [
+  new RegExp(`\\b(?:${entityHelper})\\(\\s*${quotedEntity}`, "gi"),
+  new RegExp(`\\bstates\\[\\s*${quotedEntity}\\s*\\]`, "gi"),
+  new RegExp(`${quotedEntity}\\s*\\|\\s*(?:${entityHelper})\\b`, "gi"),
+];
+const expandPatterns = [/\bexpand\(([^)]*)\)/gi, /\[([^\]]*)\]\s*\|\s*expand\b/gi];
+const quotedEntityPattern = new RegExp(quotedEntity, "gi");
 const dottedStatePattern = /\bstates\.([a-z0-9_]+)\.([a-z0-9_]+)\b/gi;
+const entityIdPattern = /^[a-z_][a-z0-9_]*\.[a-z0-9_]+$/i;
+const registryIdPattern = /^[a-f0-9]{20,}$/i;
+/** Options that hold an entity ID or, just as validly, a plain time or number. */
+const entityValueKeys = new Set(["at", "above", "below", "zone", "scene"]);
 const scriptControlActions = new Set(["script.turn_on", "script.turn_off", "script.toggle", "script.reload"]);
 
 function collectTemplateEntities(value: unknown, output: Set<string>) {
   if (typeof value === "string") {
-    for (const match of value.matchAll(entityHelperPattern)) output.add(match[1]);
+    for (const pattern of templateEntityPatterns) {
+      for (const match of value.matchAll(pattern)) output.add(match[1]);
+    }
+    for (const pattern of expandPatterns) {
+      for (const match of value.matchAll(pattern)) {
+        for (const entity of match[1].matchAll(quotedEntityPattern)) output.add(entity[1]);
+      }
+    }
     for (const match of value.matchAll(dottedStatePattern)) output.add(`${match[1]}.${match[2]}`);
     return;
   }
@@ -17,25 +36,28 @@ function collectTemplateEntities(value: unknown, output: Set<string>) {
   }
   if (value && typeof value === "object") {
     for (const [key, child] of Object.entries(value as UnknownRecord)) {
-      if (key === "entity_id") {
-        const values = Array.isArray(child) ? child : [child];
-        values
-          .filter((item): item is string => typeof item === "string" && (/^[a-z0-9_]+\.[a-z0-9_]+$/i.test(item) || /^[a-f0-9]{20,}$/i.test(item)))
-          .forEach((item) => output.add(item));
-      }
-      if (key === "scene" && typeof child === "string" && /^[a-z0-9_]+\.[a-z0-9_]+$/i.test(child)) {
-        output.add(child);
-      }
-      if (
-        (key === "action" || key === "service")
-        && typeof child === "string"
-        && child.startsWith("script.")
-        && !scriptControlActions.has(child)
-      ) {
-        output.add(child);
-      }
+      collectKeyedEntities(key, child, output);
       collectTemplateEntities(child, output);
     }
+  }
+}
+
+function collectKeyedEntities(key: string, value: unknown, output: Set<string>) {
+  if (key === "entity_id" || entityValueKeys.has(key)) {
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (typeof item !== "string") continue;
+      for (const id of item.split(",").map((part) => part.trim())) {
+        if (entityIdPattern.test(id) || (key === "entity_id" && registryIdPattern.test(id))) output.add(id);
+      }
+    }
+  }
+  if (
+    (key === "action" || key === "service")
+    && typeof value === "string"
+    && value.startsWith("script.")
+    && !scriptControlActions.has(value)
+  ) {
+    output.add(value);
   }
 }
 
@@ -166,20 +188,7 @@ type EntityUsageMap = Map<string, EntityUsageDetail[]>;
 function collectRecordEntities(raw: UnknownRecord, output: Set<string>, ignoredKeys: Set<string> = new Set()) {
   for (const [key, child] of Object.entries(raw)) {
     if (ignoredKeys.has(key)) continue;
-    if (key === "entity_id") {
-      const values = Array.isArray(child) ? child : [child];
-      values
-        .filter((item): item is string => typeof item === "string" && (/^[a-z0-9_]+\.[a-z0-9_]+$/i.test(item) || /^[a-f0-9]{20,}$/i.test(item)))
-        .forEach((item) => output.add(item));
-    }
-    if (
-      (key === "action" || key === "service")
-      && typeof child === "string"
-      && child.startsWith("script.")
-      && !scriptControlActions.has(child)
-    ) {
-      output.add(child);
-    }
+    collectKeyedEntities(key, child, output);
     collectTemplateEntities(child, output);
   }
 }

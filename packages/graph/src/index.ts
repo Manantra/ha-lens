@@ -24,6 +24,11 @@ function metadataSubtitle(raw: UnknownRecord, base?: string): string | undefined
     const note = raw.note.trim();
     parts.push(`Note: ${note.length > 72 ? `${note.slice(0, 69)}…` : note}`);
   }
+  const target = raw.target as UnknownRecord | undefined;
+  const excluded = target && typeof target === "object" ? target.exclude : undefined;
+  if (excluded && typeof excluded === "object") {
+    parts.push(`Except → ${compactValue(Object.values(excluded))}`);
+  }
   if (hasDynamicTarget(raw)) parts.push("Dynamic target · resolved at runtime");
   if (booleanOption(raw.continue_on_error)) parts.push("Continue on error");
   if (typeof raw.response_variable === "string" && raw.response_variable.trim()) {

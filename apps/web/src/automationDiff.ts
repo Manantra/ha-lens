@@ -162,6 +162,14 @@ function sequenceIdentity(node: SequenceItem): string {
   }
 }
 
+/** Options such as enabled, continue_on_error or note that sit next to a control block's structure. */
+function blockOptions(raw: UnknownRecord, triggerRefs: Map<string, string>): unknown {
+  const options = { ...raw };
+  for (const key of ["alias", "if", "then", "else", "choose", "default", "repeat", "parallel"]) delete options[key];
+  if (options.enabled === true) delete options.enabled;
+  return normalizeGeneratedTriggerReferences(options, triggerRefs);
+}
+
 function nodeFingerprint(node: SemanticNode, triggerRefs: Map<string, string>): string {
   if (node.kind === "trigger") return canonical(normalizedTriggerRaw(node.raw));
   if (node.kind === "condition") return canonical(normalizeGeneratedTriggerReferences(node.raw, triggerRefs));
@@ -171,12 +179,14 @@ function nodeFingerprint(node: SemanticNode, triggerRefs: Map<string, string>): 
       return canonical({
         kind: node.kind,
         alias: node.alias || null,
+        options: blockOptions(node.raw, triggerRefs),
         conditions: node.conditions.map((condition) => normalizeGeneratedTriggerReferences(condition.raw, triggerRefs)),
       });
     case "choose":
       return canonical({
         kind: node.kind,
         alias: node.alias || null,
+        options: blockOptions(node.raw, triggerRefs),
         choices: node.choices.map((choice) => ({
           alias: choice.alias || null,
           conditions: choice.conditions.map((condition) => normalizeGeneratedTriggerReferences(condition.raw, triggerRefs)),
@@ -189,6 +199,7 @@ function nodeFingerprint(node: SemanticNode, triggerRefs: Map<string, string>): 
       return canonical({
         kind: node.kind,
         alias: node.alias || null,
+        options: blockOptions(node.raw, triggerRefs),
         repeatType: node.repeatType,
         repeat: normalizeGeneratedTriggerReferences(repeatRaw, triggerRefs),
       });
@@ -197,8 +208,8 @@ function nodeFingerprint(node: SemanticNode, triggerRefs: Map<string, string>): 
       return canonical({
         kind: node.kind,
         alias: node.alias || null,
+        options: blockOptions(node.raw, triggerRefs),
         branchCount: node.branches.length,
-        enabled: node.raw.enabled ?? true,
       });
     case "sequence": {
       const raw = { ...node.raw };
