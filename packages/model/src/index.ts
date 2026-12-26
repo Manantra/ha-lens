@@ -21,6 +21,27 @@ export function getEnablementState(raw: UnknownRecord): EnablementState {
 
 
 
+/** Read a Home Assistant boolean option, including YAML 1.1 words such as `yes` and `off`. */
+export function booleanOption(value: unknown, fallback = false): boolean {
+  if (value == null) return fallback;
+  const state = getEnablementState({ enabled: value });
+  return state === "dynamic" ? fallback : state === "enabled";
+}
+
+const DURATION_UNITS = [
+  ["days", "d"], ["hours", "h"], ["minutes", "m"], ["seconds", "s"], ["milliseconds", "ms"],
+] as const;
+
+/** Compact text for scalars, lists and Home Assistant duration objects. */
+export function compactValue(value: unknown): string {
+  if (value == null) return "";
+  if (Array.isArray(value)) return value.map(compactValue).filter(Boolean).join(", ");
+  if (typeof value !== "object") return String(value);
+  const record = value as UnknownRecord;
+  const parts = DURATION_UNITS.flatMap(([key, unit]) => record[key] != null ? [`${unit}=${String(record[key])}`] : []);
+  return parts.length ? parts.join(" ") : JSON.stringify(value);
+}
+
 const TARGET_ID_KEYS = ["entity_id", "device_id", "area_id", "floor_id", "label_id"] as const;
 
 function valueContainsTemplate(value: unknown): boolean {

@@ -1,4 +1,4 @@
-import { getEnablementState, hasDynamicTarget } from "@ha-lens/model";
+import { booleanOption, compactValue, getEnablementState, hasDynamicTarget } from "@ha-lens/model";
 import type { AnalysisResult, AutomationModel, ConditionNode, Insight, SequenceItem, TargetReference, TargetReferenceKind, TriggerNode, UnknownRecord } from "@ha-lens/model";
 
 const entityHelperPattern = /\b(?:states|is_state|is_state_attr|state_attr|has_value|expand)\(\s*["']([a-z0-9_]+\.[a-z0-9_]+)["']/gi;
@@ -71,13 +71,13 @@ function inspectSequence(items: SequenceItem[], depth = 1): {
     if (hasDynamicTarget(item.raw)) {
       insights.push({ level: "info", nodeId: item.id, message: "This action uses a templated target that Home Assistant resolves at runtime." });
     }
-    if (item.raw.continue_on_error === true) {
+    if (booleanOption(item.raw.continue_on_error)) {
       insights.push({ level: "info", nodeId: item.id, message: "Home Assistant will continue to the next step if this action raises an error." });
     }
     if (typeof item.raw.response_variable === "string" && item.raw.response_variable.trim()) {
       insights.push({ level: "info", nodeId: item.id, message: `Response data is stored in variable ${item.raw.response_variable.trim()}.` });
     }
-    if (item.kind === "stop" && item.raw.error === true) {
+    if (item.kind === "stop" && booleanOption(item.raw.error)) {
       insights.push({ level: "warning", nodeId: item.id, message: "This stop action terminates the sequence as an error." });
     }
     const enablement = getEnablementState(item.raw);
@@ -379,7 +379,7 @@ export function explainAutomation(automation: AutomationModel): string[] {
     } else if (item.kind === "conversation-response") {
       lines.push(`${item.summary} updates the conversation response.`);
     } else if (item.kind === "wait") {
-      lines.push(`${item.summary}${item.timeout != null ? ` with timeout ${String(item.timeout)}` : " without a timeout"}.`);
+      lines.push(`${item.summary}${item.timeout != null ? ` with timeout ${compactValue(item.timeout)}` : " without a timeout"}.`);
     } else if (item.kind === "stop") {
       lines.push(`${item.summary} ends execution at that point.`);
     } else if (item.kind === "inline-condition") {

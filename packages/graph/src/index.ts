@@ -1,4 +1,4 @@
-import { getEnablementState, hasDynamicTarget } from "@ha-lens/model";
+import { booleanOption, compactValue, getEnablementState, hasDynamicTarget } from "@ha-lens/model";
 import type { AutomationGraph, AutomationModel, GraphEdge, GraphNode, SequenceItem, UnknownRecord } from "@ha-lens/model";
 
 type Incoming = { id: string; label?: string; generatedLabel?: boolean; branch?: string };
@@ -25,7 +25,7 @@ function metadataSubtitle(raw: UnknownRecord, base?: string): string | undefined
     parts.push(`Note: ${note.length > 72 ? `${note.slice(0, 69)}…` : note}`);
   }
   if (hasDynamicTarget(raw)) parts.push("Dynamic target · resolved at runtime");
-  if (raw.continue_on_error === true) parts.push("Continue on error");
+  if (booleanOption(raw.continue_on_error)) parts.push("Continue on error");
   if (typeof raw.response_variable === "string" && raw.response_variable.trim()) {
     parts.push(`Response → ${raw.response_variable.trim()}`);
   }
@@ -173,12 +173,12 @@ class Builder {
         this.connect(incoming, item.id);
         incoming = [{ id: item.id }];
       } else if (item.kind === "stop") {
-        this.node({ id: item.id, kind: "stop", label: item.summary, generatedLabel: !item.alias, subtitle: metadataSubtitle(item.raw, item.raw.error === true ? "Stops with error" : undefined), ...enablementProps(item.raw) });
+        this.node({ id: item.id, kind: "stop", label: item.summary, generatedLabel: !item.alias, subtitle: metadataSubtitle(item.raw, booleanOption(item.raw.error) ? "Stops with error" : undefined), ...enablementProps(item.raw) });
         this.connect(incoming, item.id);
         incoming = [];
       } else {
         const kind: GraphNode["kind"] = item.kind === "wait" ? "wait" : item.kind === "unknown" ? "unknown" : "action";
-        this.node({ id: item.id, kind, label: item.summary, generatedLabel: !item.alias, subtitle: metadataSubtitle(item.raw, item.kind === "wait" && item.timeout != null ? `timeout: ${String(item.timeout)}` : undefined), ...enablementProps(item.raw) });
+        this.node({ id: item.id, kind, label: item.summary, generatedLabel: !item.alias, subtitle: metadataSubtitle(item.raw, item.kind === "wait" && item.timeout != null ? `timeout: ${compactValue(item.timeout)}` : undefined), ...enablementProps(item.raw) });
         this.connect(incoming, item.id);
         if (item.kind === "wait" && item.timeout != null && !item.continueOnTimeout) this.stop([{ id: item.id, label: "timeout", generatedLabel: true, branch: "timeout" }], "Timeout");
         incoming = [{ id: item.id, label: item.kind === "wait" && item.timeout != null ? "completed" : undefined, generatedLabel: true, branch: item.kind === "wait" && item.timeout != null ? "completed" : undefined }];

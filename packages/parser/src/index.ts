@@ -1,5 +1,5 @@
-import { parse, stringify } from "yaml";
-import { getEnablementState, hasDynamicTarget } from "@ha-lens/model";
+import { Document, isScalar, parse, visit } from "yaml";
+import { booleanOption, compactValue, getEnablementState, hasDynamicTarget } from "@ha-lens/model";
 import type {
   AutomationModel,
   ChooseBranch,
@@ -59,6 +59,9 @@ function flattenTriggerRecords(
 function normalizeConditionRecord(value: unknown): UnknownRecord {
   const raw = asRecord(value);
   if (Array.isArray(raw.condition)) return { ...raw, condition: "and", conditions: raw.condition };
+  if (typeof raw.condition === "string" && /\{\{|\{%/.test(raw.condition)) {
+    return { ...raw, condition: "template", value_template: raw.condition };
+  }
   if (raw.condition != null) return raw;
   if (raw.and != null) return { ...raw, condition: "and", conditions: raw.and };
   if (raw.or != null) return { ...raw, condition: "or", conditions: raw.or };
@@ -212,20 +215,6 @@ const entityText = (value: unknown): string => {
   if (typeof value === "string") return value;
   if (Array.isArray(value)) return value.filter((item) => typeof item === "string").join(", ");
   return "";
-};
-
-const compactValue = (value: unknown): string => {
-  if (value == null) return "";
-  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return String(value);
-  if (Array.isArray(value)) return value.map(compactValue).filter(Boolean).join(", ");
-  if (typeof value === "object") {
-    const record = value as UnknownRecord;
-    const parts = ["hours", "minutes", "seconds"].flatMap((key) =>
-      record[key] != null ? [`${key[0]}=${String(record[key])}`] : [],
-    );
-    return parts.length ? parts.join(" ") : JSON.stringify(value);
-  }
-  return String(value);
 };
 
 const durationSuffix = (value: unknown): string => {
@@ -531,7 +520,7 @@ function parseSequenceItem(value: unknown, id: string, depth = 0): SequenceItem 
     return { id, kind: "event", alias, eventType, summary: alias || `Fire event: ${eventType}`, raw };
   }
 
-  if (raw.set_conversation_response != null) {
+  if ("set_conversation_response" in raw) {
     return { id, kind: "conversation-response", alias, summary: alias || "Set conversation response", raw };
   }
 
@@ -541,10 +530,10 @@ function parseSequenceItem(value: unknown, id: string, depth = 0): SequenceItem 
       kind: "wait",
       waitType: "template",
       alias,
-      summary: alias || `Wait for template${raw.timeout != null ? ` · timeout ${compactValue(raw.timeout)}` : ""}${raw.continue_on_timeout === false ? " · stop on timeout" : ""}`,
+      summary: alias || `Wait for template${raw.timeout != null ? ` · timeout ${compactValue(raw.timeout)}` : ""}${!booleanOption(raw.continue_on_timeout, true) ? " · stop on timeout" : ""}`,
       raw,
       timeout: raw.timeout,
-      continueOnTimeout: raw.continue_on_timeout !== false,
+      continueOnTimeout: booleanOption(raw.continue_on_timeout, true),
     };
   }
 
@@ -554,16 +543,16 @@ function parseSequenceItem(value: unknown, id: string, depth = 0): SequenceItem 
       kind: "wait",
       waitType: "trigger",
       alias,
-      summary: alias || `Wait for trigger${raw.timeout != null ? ` · timeout ${compactValue(raw.timeout)}` : ""}${raw.continue_on_timeout === false ? " · stop on timeout" : ""}`,
+      summary: alias || `Wait for trigger${raw.timeout != null ? ` · timeout ${compactValue(raw.timeout)}` : ""}${!booleanOption(raw.continue_on_timeout, true) ? " · stop on timeout" : ""}`,
       raw,
       timeout: raw.timeout,
-      continueOnTimeout: raw.continue_on_timeout !== false,
+      continueOnTimeout: booleanOption(raw.continue_on_timeout, true),
     };
   }
 
   if (raw.delay != null) return { id, kind: "delay", alias, summary: alias || `Delay ${compactValue(raw.delay)}`, raw };
   if (raw.variables != null) return { id, kind: "variables", alias, summary: alias || "Set variables", raw };
-  if (raw.stop != null) return { id, kind: "stop", alias, summary: alias || `Stop: ${String(raw.stop)}`, raw };
+  if ("stop" in raw) return { id, kind: "stop", alias, summary: alias || (raw.stop ? `Stop: ${String(raw.stop)}` : "Stop"), raw };
 
   if (raw.condition != null || raw.and != null || raw.or != null || raw.not != null) {
     const condition = parseCondition(raw, `${id}.condition`, depth + 1);
@@ -678,6 +667,20 @@ export function parseAutomationYaml(source: string): ParseResult {
 }
 
 
+/**
+ * Home Assistant reads YAML 1.1, where unquoted `on`, `10:30:00` or `1_000` are not strings.
+ * Quote them so that copied YAML still means the same there.
+ */
+const YAML_1_1_AMBIGUOUS = /^(?:y|n|yes|no|on|off|=|<<|[-+.]?\d[\d_.,:eExXa-fA-F+\- TZ]*)$|\t/i;
+
 export function serializeAutomationYaml(value: unknown): string {
-  return stringify(value, { lineWidth: 0 });
+  const document = new Document(value);
+  visit(document, {
+    Scalar(_key, node) {
+      if (isScalar(node) && typeof node.value === "string" && YAML_1_1_AMBIGUOUS.test(node.value)) {
+        node.type = "QUOTE_DOUBLE";
+      }
+    },
+  });
+  return document.toString({ lineWidth: 0 });
 }
