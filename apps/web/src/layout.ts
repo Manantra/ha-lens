@@ -27,15 +27,27 @@ export async function layoutGraph(graph: AutomationGraph): Promise<{ nodes: Node
       "elk.spacing.nodeNode": "48",
       "elk.layered.spacing.nodeNodeBetweenLayers": "70",
       "elk.edgeRouting": "ORTHOGONAL",
-      // Every node has one handle per side, so route all its edges through that point.
-      "elk.layered.mergeEdges": "true",
       // Keep branches in configuration order from left to right.
       "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
       // A loop body belongs below its repeat node; only the way back points upwards.
       "elk.layered.cycleBreaking.strategy": "MODEL_ORDER",
     },
-    children: graph.nodes.map((node) => ({ id: node.id, ...nodeSize(node) })),
-    edges: graph.edges.map((edge) => ({ id: edge.id, sources: [edge.source], targets: [edge.target] })),
+    // React Flow draws one handle at the top (in) and one at the bottom (out). Tell ELK, so
+    // that the way back of a loop leaves at the bottom and is led around the nodes.
+    children: graph.nodes.map((node) => {
+      const { width, height } = nodeSize(node);
+      return {
+        id: node.id,
+        width,
+        height,
+        layoutOptions: { "elk.portConstraints": "FIXED_POS" },
+        ports: [
+          { id: `${node.id}:in`, x: width / 2, y: 0, width: 0, height: 0, layoutOptions: { "elk.port.side": "NORTH" } },
+          { id: `${node.id}:out`, x: width / 2, y: height, width: 0, height: 0, layoutOptions: { "elk.port.side": "SOUTH" } },
+        ],
+      };
+    }),
+    edges: graph.edges.map((edge) => ({ id: edge.id, sources: [`${edge.source}:out`], targets: [`${edge.target}:in`] })),
   });
 
   const nodeById = new Map(graph.nodes.map((node) => [node.id, node]));

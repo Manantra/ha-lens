@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { stringify } from "yaml";
 import { labelPoint, routedPath, type Point } from "../apps/web/src/edgeRoute";
 import { formatQuantity } from "../apps/web/src/i18n";
 import { layoutGraph, nodeSize } from "../apps/web/src/layout";
@@ -6,17 +8,31 @@ import { buildAutomationGraph } from "../packages/graph/src/index";
 import { parseAutomationYaml } from "../packages/parser/src/index";
 
 describe("graph layout", () => {
-  it("routes edges around nodes they do not belong to", async () => {
-    const graph = buildAutomationGraph(parseAutomationYaml(`
-triggers: [{ trigger: event, event_type: go }]
+  const recorded = JSON.parse(readFileSync("fixtures/traces/ha-2026.12-runs.json", "utf8")).runs
+    .map((run: { name: string; config: unknown }) => [run.name, stringify(run.config)]);
+
+  it.each([...recorded, ["deeply mixed", `
+triggers: [{ trigger: event, event_type: go }, { trigger: event, event_type: other }]
+conditions: [{ condition: state, entity_id: light.c, state: "on" }]
 actions:
-  - if: [{ condition: state, entity_id: light.a, state: "on" }]
-    then:
-      - { condition: state, entity_id: light.b, state: "on" }
-      - action: light.turn_on
-      - action: light.toggle
-  - action: light.turn_off
-`).automation);
+  - choose:
+      - conditions: []
+        sequence: [{ action: a.a }, { delay: 1 }, { action: a.b }]
+      - conditions: []
+        sequence:
+          - if: []
+            then: [{ condition: state, entity_id: light.b, state: "on" }, { action: a.c }]
+            else: [{ action: a.d }]
+          - parallel: [{ action: a.e }, { action: a.f }, { sequence: [{ action: a.g }, { stop: x }] }]
+    default: [{ stop: y }]
+  - repeat:
+      count: 2
+      sequence:
+        - { condition: state, entity_id: light.a, state: "on" }
+        - repeat: { count: 3, sequence: [{ action: a.h }, { action: a.i }] }
+  - action: a.j
+`]])("never draws an edge through a node (%s)", async (_name: string, yaml: string) => {
+    const graph = buildAutomationGraph(parseAutomationYaml(yaml).automation);
     const layout = await layoutGraph(graph);
     const boxes = new Map(layout.nodes.map((node) => {
       const size = nodeSize(graph.nodes.find((item) => item.id === node.id)!);
@@ -32,8 +48,8 @@ actions:
       ];
       for (let index = 1; index < points.length; index += 1) {
         const [a, b] = [points[index - 1], points[index]];
+        expect(Math.min(Math.abs(a.x - b.x), Math.abs(a.y - b.y)), `${edge.source} -> ${edge.target} is slanted`).toBeLessThan(1);
         for (const [id, box] of boxes) {
-          if (id === edge.source || id === edge.target) continue;
           const crosses = Math.max(a.x, b.x) > box.x + 1 && Math.min(a.x, b.x) < box.x + box.width - 1
             && Math.max(a.y, b.y) > box.y + 1 && Math.min(a.y, b.y) < box.y + box.height - 1;
           expect(crosses, `${edge.source} -> ${edge.target} crosses ${id}`).toBe(false);

@@ -159,11 +159,14 @@ class Builder {
       } else if (item.kind === "parallel") {
         this.node({ id: item.id, kind: "parallel", label: item.summary, generatedLabel: !item.alias, subtitle: metadataSubtitle(item.raw), ...enablementProps(item.raw) });
         this.connect(incoming, item.id);
-        const merge = this.virtual("merge", "Join parallel branches");
+        const branchOut: Incoming[] = [];
         item.branches.forEach((branch, index) => {
           const out = branch.length ? this.buildSequence(branch, [{ id: item.id, label: `branch ${index + 1}`, generatedLabel: true, branch: `parallel:${index}` }]) : [{ id: item.id, label: `branch ${index + 1}`, generatedLabel: true, branch: `parallel:${index}` }];
-          this.connect(out, merge);
+          branchOut.push(...out);
         });
+        // Created last, like every other merge, because node order steers the layout.
+        const merge = this.virtual("merge", "Join parallel branches");
+        this.connect(branchOut, merge);
         incoming = [{ id: merge }];
       } else if (item.kind === "sequence") {
         this.node({ id: item.id, kind: "control", label: item.summary, generatedLabel: !item.alias, subtitle: metadataSubtitle(item.raw, "Nested sequence"), ...enablementProps(item.raw) });
