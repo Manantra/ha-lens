@@ -49,6 +49,9 @@ function collectActions(items: SequenceItem[], output: SequenceItem[]) {
       item.branches.forEach((branch) => collectActions(branch, output));
     } else if (item.kind === "sequence") {
       collectActions(item.sequence, output);
+    } else if (item.kind === "wait") {
+      collectActions(item.onComplete, output);
+      collectActions(item.onTimeout, output);
     }
   }
 }
@@ -71,6 +74,9 @@ function collectNestedConditions(items: SequenceItem[], output: ConditionNode[])
       item.branches.forEach((branch) => collectNestedConditions(branch, output));
     } else if (item.kind === "sequence") {
       collectNestedConditions(item.sequence, output);
+    } else if (item.kind === "wait") {
+      collectNestedConditions(item.onComplete, output);
+      collectNestedConditions(item.onTimeout, output);
     } else if (item.kind === "inline-condition") {
       collectConditions([item.condition], output);
     }
@@ -106,11 +112,15 @@ function findUnreachableAfterStop(items: SequenceItem[], output: LintIssue[]) {
       item.branches.forEach((branch) => findUnreachableAfterStop(branch, output));
     } else if (item.kind === "sequence") {
       findUnreachableAfterStop(item.sequence, output);
+    } else if (item.kind === "wait") {
+      findUnreachableAfterStop(item.onComplete, output);
+      findUnreachableAfterStop(item.onTimeout, output);
     }
   }
 }
 
-export function lintAutomation(automation: AutomationModel): LintIssue[] {
+/** `homeAssistantVersion` is only known inside Home Assistant; rules that depend on it stay quiet without it. */
+export function lintAutomation(automation: AutomationModel, homeAssistantVersion?: string | null): LintIssue[] {
   const issues: LintIssue[] = [];
   const actions: SequenceItem[] = [];
   const conditions: ConditionNode[] = [];
@@ -201,21 +211,22 @@ export function lintAutomation(automation: AutomationModel): LintIssue[] {
   const inputEntityStatePattern = /^input_(?:select|text|number|boolean|datetime)\.[\da-z_]+$/i;
   for (const condition of conditions) {
     if (condition.conditionType !== "state" || condition.raw.for == null) continue;
-    const state = condition.raw.state;
+    const states = Array.isArray(condition.raw.state) ? condition.raw.state : [condition.raw.state];
     const invalidReason = condition.raw.attribute != null
       ? "an attribute"
-      : Array.isArray(state) && state.length > 1
-        ? "a list of states"
-        : inputEntityStatePattern.test(String(Array.isArray(state) ? state[0] ?? "" : state ?? ""))
-          ? "a state resolved from another input entity"
+      : states.some((state) => inputEntityStatePattern.test(String(state ?? "")))
+        ? "a state resolved from another input entity"
+        // Only 2026.10 rejected several states; newer versions accept any of them for the whole time.
+        : states.length > 1 && homeAssistantVersion?.startsWith("2026.10.")
+          ? "a list of states"
           : null;
     if (!invalidReason) continue;
 
     issues.push({
       ruleId: "HAL011",
       severity: "warning",
-      title: "Invalid state duration in Home Assistant 2026.10",
-      detail: `Home Assistant 2026.10 rejects a state condition that combines “for” with ${invalidReason}. Remove “for” or use a single literal state.`,
+      title: "Invalid state duration",
+      detail: `Home Assistant rejects a state condition that combines “for” with ${invalidReason}. Remove “for” or use literal states.`,
       nodeId: condition.id,
     });
   }

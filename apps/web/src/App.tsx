@@ -388,8 +388,8 @@ export function App() {
   );
 
   const lintIssues = useMemo(
-    () => result.ok && lintEnabled ? lintAutomation(result.automation) : [],
-    [lintEnabled, result],
+    () => result.ok && lintEnabled ? lintAutomation(result.automation, homeAssistantVersion) : [],
+    [homeAssistantVersion, lintEnabled, result],
   );
 
   const sortedEntities = useMemo(() => {

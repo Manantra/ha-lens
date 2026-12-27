@@ -557,7 +557,7 @@ class HaLensPanel extends HTMLElement {
 
     if (value && typeof value === "object") {
       for (const [key, child] of Object.entries(value)) {
-        if (["entity_id", "at", "above", "below", "zone", "scene"].includes(key)) {
+        if (["entity_id", "at", "above", "below", "zone", "scene", "entity"].includes(key)) {
           for (const item of Array.isArray(child) ? child : [child]) {
             if (typeof item !== "string") continue;
             for (const id of item.split(",").map((part) => part.trim())) {

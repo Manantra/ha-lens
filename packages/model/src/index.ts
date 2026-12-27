@@ -42,6 +42,11 @@ export function compactValue(value: unknown): string {
   return parts.length ? parts.join(" ") : JSON.stringify(value);
 }
 
+/** True when a wait leads to different steps depending on whether it completed or timed out. */
+export function waitHasBranches(item: WaitActionNode): boolean {
+  return item.raw.on_complete != null || item.raw.on_timeout != null;
+}
+
 const TARGET_ID_KEYS = ["entity_id", "device_id", "area_id", "floor_id", "label_id"] as const;
 
 function valueContainsTemplate(value: unknown): boolean {
@@ -134,6 +139,9 @@ export interface WaitActionNode extends BaseNode {
   waitType: "template" | "trigger";
   timeout?: unknown;
   continueOnTimeout: boolean;
+  /** Steps that run only for one outcome (Home Assistant 2027.1 and newer). */
+  onComplete: SequenceItem[];
+  onTimeout: SequenceItem[];
 }
 
 export interface RepeatActionNode extends BaseNode {

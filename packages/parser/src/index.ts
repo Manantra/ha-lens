@@ -30,6 +30,21 @@ function assertSafeDepth(depth: number) {
   }
 }
 
+const TRIGGER_BASE_KEYS = new Set(["trigger", "platform", "alias", "id", "enabled", "note", "variables"]);
+const CONDITION_BASE_KEYS = new Set(["condition", "alias", "enabled", "note"]);
+
+/**
+ * Home Assistant also accepts the fields of its built-in triggers and conditions inside
+ * `options`. Read them as if they were written directly. Purpose-specific types such as
+ * `light.turned_on` always use `options`, so theirs stay where they are.
+ */
+function liftOptions(raw: UnknownRecord, type: unknown, baseKeys: ReadonlySet<string>): UnknownRecord {
+  const { options, ...rest } = raw;
+  if (typeof type !== "string" || type.includes(".") || !options || typeof options !== "object" || Array.isArray(options)) return raw;
+  const fields = Object.entries(options).filter(([key]) => !baseKeys.has(key));
+  return { ...Object.fromEntries(fields), ...rest };
+}
+
 function flattenTriggerRecords(
   value: unknown,
   depth = 0,
@@ -51,7 +66,7 @@ function flattenTriggerRecords(
       output.push(...flattenTriggerRecords(raw.triggers, depth + 1, diagnostics));
       continue;
     }
-    output.push(raw);
+    output.push(liftOptions(raw, raw.trigger ?? raw.platform, TRIGGER_BASE_KEYS));
   }
   return output;
 }
@@ -62,7 +77,7 @@ function normalizeConditionRecord(value: unknown): UnknownRecord {
   if (typeof raw.condition === "string" && /\{\{|\{%/.test(raw.condition)) {
     return { ...raw, condition: "template", value_template: raw.condition };
   }
-  if (raw.condition != null) return raw;
+  if (raw.condition != null) return liftOptions(raw, raw.condition, CONDITION_BASE_KEYS);
   if (raw.and != null) return { ...raw, condition: "and", conditions: raw.and };
   if (raw.or != null) return { ...raw, condition: "or", conditions: raw.or };
   if (raw.not != null) return { ...raw, condition: "not", conditions: raw.not };
@@ -169,8 +184,12 @@ function attachSequenceTargets(items: SequenceItem[]) {
       attachSequenceTargets(item.sequence);
     } else if (item.kind === "inline-condition") {
       attachConditionTargets(item.condition);
-    } else if (item.kind === "wait" && item.waitType === "trigger") {
-      item.targets = mergeTargets(item.targets, triggerListTargets(item.raw.wait_for_trigger));
+    } else if (item.kind === "wait") {
+      if (item.waitType === "trigger") {
+        item.targets = mergeTargets(item.targets, triggerListTargets(item.raw.wait_for_trigger));
+      }
+      attachSequenceTargets(item.onComplete);
+      attachSequenceTargets(item.onTimeout);
     }
   }
 }
@@ -192,21 +211,34 @@ const GENERIC_DETAIL_OMIT = new Set([
 function friendlyPlatformType(type: string): string {
   return type
     .split(".")
-    .map((part) => part.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))
+    .map((part) => part === "homeassistant" ? "Home Assistant" : part.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase()))
     .join(" · ");
+}
+
+/** One limit of a numeric threshold: a number with its unit, or an entity that provides it. */
+function thresholdValue(value: unknown): string {
+  const entry = asRecord(value);
+  if (entry.active_choice === "entity" || entry.number == null) return compactValue(entry.entity) || "?";
+  return [entry.number, entry.unit_of_measurement].filter((part) => part != null).map(String).join(" ");
+}
+
+function thresholdSummary(value: unknown): string {
+  const threshold = asRecord(value);
+  if (threshold.type === "above") return `> ${thresholdValue(threshold.value)}`;
+  if (threshold.type === "below") return `< ${thresholdValue(threshold.value)}`;
+  if (threshold.type === "between" || threshold.type === "outside") {
+    return `${threshold.type} ${thresholdValue(threshold.value_min)} – ${thresholdValue(threshold.value_max)}`;
+  }
+  return compactValue(threshold.type) || compactValue(value);
 }
 
 function genericDetailSummary(raw: UnknownRecord, limit = 3): string {
   const parts: string[] = [];
-  for (const [key, value] of Object.entries(raw)) {
+  const { options, ...direct } = raw;
+  for (const [key, value] of [...Object.entries(direct), ...Object.entries(asRecord(options))]) {
     if (GENERIC_DETAIL_OMIT.has(key) || value == null) continue;
-    if (typeof value === "object" && !Array.isArray(value)) {
-      const compact = compactValue(value);
-      if (compact && compact.length <= 80) parts.push(`${key.replaceAll("_", " ")}: ${compact}`);
-    } else if (["string", "number", "boolean"].includes(typeof value) || Array.isArray(value)) {
-      const compact = compactValue(value);
-      if (compact && compact.length <= 80) parts.push(`${key.replaceAll("_", " ")}: ${compact}`);
-    }
+    const compact = key === "threshold" ? thresholdSummary(value) : compactValue(value);
+    if (compact && compact.length <= 80) parts.push(`${key.replaceAll("_", " ")}: ${compact}`);
     if (parts.length >= limit) break;
   }
   return parts.join(" · ");
@@ -244,8 +276,8 @@ function summarizeTrigger(raw: UnknownRecord): string {
   const entity = entityText(raw.entity_id);
 
   if (type === "state") {
-    const from = raw.from != null ? compactValue(raw.from) : "";
-    const to = raw.to != null ? compactValue(raw.to) : "";
+    const from = raw.from != null ? compactValue(raw.from) : raw.not_from != null ? `≠ ${compactValue(raw.not_from)}` : "";
+    const to = raw.to != null ? compactValue(raw.to) : raw.not_to != null ? `≠ ${compactValue(raw.not_to)}` : "";
     const transition = from && to ? `${from} → ${to}` : to ? `→ ${to}` : from ? `from ${from}` : "state changes";
     const attribute = raw.attribute != null ? ` · ${String(raw.attribute)}` : "";
     return `${entity || "Entity"}: ${transition}${attribute}${durationSuffix(raw.for)}`;
@@ -538,6 +570,8 @@ function parseSequenceItem(value: unknown, id: string, depth = 0): SequenceItem 
       raw,
       timeout: raw.timeout,
       continueOnTimeout: booleanOption(raw.continue_on_timeout, true),
+      onComplete: parseSequence(raw.on_complete, `${id}.on_complete`, depth + 1),
+      onTimeout: parseSequence(raw.on_timeout, `${id}.on_timeout`, depth + 1),
     };
   }
 
@@ -551,6 +585,8 @@ function parseSequenceItem(value: unknown, id: string, depth = 0): SequenceItem 
       raw,
       timeout: raw.timeout,
       continueOnTimeout: booleanOption(raw.continue_on_timeout, true),
+      onComplete: parseSequence(raw.on_complete, `${id}.on_complete`, depth + 1),
+      onTimeout: parseSequence(raw.on_timeout, `${id}.on_timeout`, depth + 1),
     };
   }
 

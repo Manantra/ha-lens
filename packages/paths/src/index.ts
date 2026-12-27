@@ -1,4 +1,4 @@
-import { getEnablementState } from "@ha-lens/model";
+import { getEnablementState, waitHasBranches } from "@ha-lens/model";
 import type { AutomationModel, ExecutionPath, PathStep, SequenceItem } from "@ha-lens/model";
 
 interface PathState {
@@ -94,6 +94,11 @@ function expandSequence(items: SequenceItem[], input: PathState[], maxPaths: num
         next.push(cloneWith(state, { nodeId: item.id, label: `${item.summary} → completed` }));
         const timeout = cloneWith(state, { nodeId: item.id, label: `${item.summary} → timeout`, detail: "continue_on_timeout: false" });
         next.push({ ...timeout, terminal: true, outcome: "stopped" });
+      } else if (item.kind === "wait" && waitHasBranches(item)) {
+        const completed = cloneWith(state, { nodeId: item.id, label: `${item.summary} → completed` });
+        const timedOut = cloneWith(state, { nodeId: item.id, label: `${item.summary} → timeout` });
+        next.push(...expandNested(item.onComplete, [completed], maxPaths));
+        next.push(...expandNested(item.onTimeout, [timedOut], maxPaths));
       } else if (item.kind === "repeat") {
         next.push(cloneWith(state, { nodeId: item.id, label: item.summary, detail: "Loop shown symbolically" }));
       } else if (item.kind === "parallel") {
@@ -159,7 +164,7 @@ function pathTitle(state: PathState, index: number): string {
 
   return `Completes: ${last.label
     .replace(/\s*→\s*true$/, "")
-    .replace(/\s*→\s*completed$/, "")}`;
+    .replace(/\s*→\s*(?:completed|timeout)$/, "")}`;
 }
 
 export function enumerateExecutionPaths(automation: AutomationModel, maxPaths = 64): ExecutionPath[] {

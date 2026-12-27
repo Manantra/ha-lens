@@ -1,4 +1,4 @@
-import { booleanOption, compactValue, getEnablementState, hasDynamicTarget } from "@ha-lens/model";
+import { booleanOption, compactValue, getEnablementState, hasDynamicTarget, waitHasBranches } from "@ha-lens/model";
 import type { AnalysisResult, AutomationModel, ConditionNode, Insight, SequenceItem, TargetReference, TargetReferenceKind, TriggerNode, UnknownRecord } from "@ha-lens/model";
 
 const entityHelper = "states|is_state|is_state_attr|state_attr|state_translated|state_attr_translated|has_value|expand|device_id|device_name|area_id|area_name|floor_id|floor_name|labels|config_entry_id|is_hidden_entity";
@@ -14,7 +14,7 @@ const dottedStatePattern = /\bstates\.([a-z0-9_]+)\.([a-z0-9_]+)\b/gi;
 const entityIdPattern = /^[a-z_][a-z0-9_]*\.[a-z0-9_]+$/i;
 const registryIdPattern = /^[a-f0-9]{20,}$/i;
 /** Options that hold an entity ID or, just as validly, a plain time or number. */
-const entityValueKeys = new Set(["at", "above", "below", "zone", "scene"]);
+const entityValueKeys = new Set(["at", "above", "below", "zone", "scene", "entity"]);
 const scriptControlActions = new Set(["script.turn_on", "script.turn_off", "script.toggle", "script.reload"]);
 
 function collectTemplateEntities(value: unknown, output: Set<string>) {
@@ -170,6 +170,16 @@ function inspectSequence(items: SequenceItem[], depth = 1): {
       maxDepth = Math.max(maxDepth, info.maxDepth);
       calls.push(...info.calls);
       insights.push(...info.insights);
+    } else if (item.kind === "wait" && waitHasBranches(item)) {
+      decisions += 1;
+      for (const branch of [item.onComplete, item.onTimeout]) {
+        const info = inspectSequence(branch, branch.length ? depth + 1 : depth);
+        actions += info.actions;
+        decisions += info.decisions;
+        maxDepth = Math.max(maxDepth, info.maxDepth);
+        calls.push(...info.calls);
+        insights.push(...info.insights);
+      }
     } else if (item.kind === "event") {
       calls.push(`event:${item.eventType}`);
     } else if (item.kind === "conversation-response") {
@@ -231,6 +241,7 @@ function triggerUsageContext(trigger: TriggerNode, index: number): string {
 
   const type = trigger.triggerType
     .replaceAll("_", " ")
+    .replace(/\s*\.\s*/g, " · ")
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
   return `${prefix} · ${type || "Trigger"}`;
 }
@@ -317,6 +328,10 @@ function recordSequenceUsage(items: SequenceItem[], usage: EntityUsageMap, prefi
     } else if (item.kind === "sequence") {
       recordEntityUsage(item.raw, item.id, [...prefix, itemLabel].join(" → "), usage, ["sequence"]);
       recordSequenceUsage(item.sequence, usage, [...prefix, itemLabel]);
+    } else if (item.kind === "wait") {
+      recordEntityUsage(item.raw, item.id, [...prefix, itemLabel].join(" → "), usage, ["on_complete", "on_timeout"]);
+      recordSequenceUsage(item.onComplete, usage, [...prefix, itemLabel, "On complete"]);
+      recordSequenceUsage(item.onTimeout, usage, [...prefix, itemLabel, "On timeout"]);
     } else if (item.kind === "inline-condition") {
       recordConditionUsage(item.condition, item.id, prefix, usage);
     } else {
@@ -388,7 +403,9 @@ export function explainAutomation(automation: AutomationModel): string[] {
     } else if (item.kind === "conversation-response") {
       lines.push(`${item.summary} updates the conversation response.`);
     } else if (item.kind === "wait") {
-      lines.push(`${item.summary}${item.timeout != null ? ` with timeout ${compactValue(item.timeout)}` : " without a timeout"}.`);
+      lines.push(waitHasBranches(item)
+        ? `${item.summary}. On completion: ${summarizeSequence(item.onComplete)}. On timeout: ${summarizeSequence(item.onTimeout)}.`
+        : `${item.summary}${item.timeout != null ? ` with timeout ${compactValue(item.timeout)}` : " without a timeout"}.`);
     } else if (item.kind === "stop") {
       lines.push(`${item.summary} ends execution at that point.`);
     } else if (item.kind === "inline-condition") {
@@ -440,6 +457,9 @@ function collectSemanticTargets(automation: AutomationModel): TargetReference[] 
         item.branches.forEach(walkSequence);
       } else if (item.kind === "sequence") {
         walkSequence(item.sequence);
+      } else if (item.kind === "wait") {
+        walkSequence(item.onComplete);
+        walkSequence(item.onTimeout);
       } else if (item.kind === "inline-condition") {
         walkCondition(item.condition);
       }

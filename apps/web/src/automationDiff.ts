@@ -216,6 +216,12 @@ function nodeFingerprint(node: SemanticNode, triggerRefs: Map<string, string>): 
       delete raw.sequence;
       return canonical({ kind: node.kind, raw: normalizeGeneratedTriggerReferences(raw, triggerRefs) });
     }
+    case "wait": {
+      const raw = { ...node.raw };
+      delete raw.on_complete;
+      delete raw.on_timeout;
+      return canonical({ kind: node.kind, raw: normalizeGeneratedTriggerReferences(raw, triggerRefs) });
+    }
     default:
       return canonical(normalizeGeneratedTriggerReferences(node.raw, triggerRefs));
   }
@@ -332,6 +338,9 @@ function markAddedSequence(items: SequenceItem[], ctx: DiffContext) {
       item.branches.forEach((branch) => markAddedSequence(branch, ctx));
     } else if (item.kind === "sequence") {
       markAddedSequence(item.sequence, ctx);
+    } else if (item.kind === "wait") {
+      markAddedSequence(item.onComplete, ctx);
+      markAddedSequence(item.onTimeout, ctx);
     }
   }
 }
@@ -353,6 +362,9 @@ function markRemovedSequence(items: SequenceItem[], ctx: DiffContext) {
       item.branches.forEach((branch) => markRemovedSequence(branch, ctx));
     } else if (item.kind === "sequence") {
       markRemovedSequence(item.sequence, ctx);
+    } else if (item.kind === "wait") {
+      markRemovedSequence(item.onComplete, ctx);
+      markRemovedSequence(item.onTimeout, ctx);
     }
   }
 }
@@ -409,6 +421,9 @@ function compareSequenceNode(before: SequenceItem, after: SequenceItem, ctx: Dif
     }
   } else if (before.kind === "sequence" && after.kind === "sequence") {
     matchSequence(before.sequence, after.sequence, ctx);
+  } else if (before.kind === "wait" && after.kind === "wait") {
+    matchSequence(before.onComplete, after.onComplete, ctx);
+    matchSequence(before.onTimeout, after.onTimeout, ctx);
   }
 }
 

@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { parseAutomationYaml } from "@ha-lens/parser";
 import { lintAutomation } from "../apps/web/src/lint";
 
-function lint(yaml: string) {
-  return lintAutomation(parseAutomationYaml(yaml).automation);
+function lint(yaml: string, homeAssistantVersion?: string) {
+  return lintAutomation(parseAutomationYaml(yaml).automation, homeAssistantVersion);
 }
 
 describe("optional HA Lens lint", () => {
@@ -123,7 +123,7 @@ conditions:
     state: ["on", "off"]
     for: "00:01:00"
 actions: []
-`);
+`, "2026.10.1");
     expect(list).toContainEqual(expect.objectContaining({ ruleId: "HAL011" }));
 
     const inputEntity = lint(`

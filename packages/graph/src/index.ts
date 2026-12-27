@@ -1,4 +1,4 @@
-import { booleanOption, compactValue, getEnablementState, hasDynamicTarget } from "@ha-lens/model";
+import { booleanOption, compactValue, getEnablementState, hasDynamicTarget, waitHasBranches } from "@ha-lens/model";
 import type { AutomationGraph, AutomationModel, GraphEdge, GraphNode, SequenceItem, UnknownRecord } from "@ha-lens/model";
 
 type Incoming = { id: string; label?: string; generatedLabel?: boolean; branch?: string };
@@ -188,8 +188,22 @@ class Builder {
         const kind: GraphNode["kind"] = item.kind === "wait" ? "wait" : item.kind === "unknown" ? "unknown" : "action";
         this.node({ id: item.id, kind, label: item.summary, generatedLabel: !item.alias, subtitle: metadataSubtitle(item.raw, item.kind === "wait" && item.timeout != null ? `timeout: ${compactValue(item.timeout)}` : undefined), ...enablementProps(item.raw) });
         this.connect(incoming, item.id);
-        if (item.kind === "wait" && item.timeout != null && !item.continueOnTimeout) this.stop([{ id: item.id, label: "timeout", generatedLabel: true, branch: "timeout" }], "Timeout");
-        incoming = [{ id: item.id, label: item.kind === "wait" && item.timeout != null ? "completed" : undefined, generatedLabel: true, branch: item.kind === "wait" && item.timeout != null ? "completed" : undefined }];
+        incoming = [{ id: item.id }];
+        if (item.kind === "wait" && (item.timeout != null || waitHasBranches(item))) {
+          const completed: Incoming = { id: item.id, label: "completed", generatedLabel: true, branch: "completed" };
+          const timedOut: Incoming = { id: item.id, label: "timeout", generatedLabel: true, branch: "timeout" };
+          if (!item.continueOnTimeout) {
+            this.stop([timedOut], "Timeout");
+            incoming = [completed];
+          } else if (waitHasBranches(item)) {
+            const out = [...this.buildSequence(item.onComplete, [completed]), ...this.buildSequence(item.onTimeout, [timedOut])];
+            const merge = this.virtual("merge", "Continue");
+            this.connect(out, merge);
+            incoming = [{ id: merge }];
+          } else {
+            incoming = [{ id: item.id, label: "completed or timeout", generatedLabel: true }];
+          }
+        }
       }
     }
     return [...incoming, ...exits];

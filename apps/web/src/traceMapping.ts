@@ -142,6 +142,9 @@ function addSequenceLabels(items: SequenceItem[], labels: Map<string, string>) {
       item.branches.forEach((branch) => addSequenceLabels(branch, labels));
     } else if (item.kind === "sequence") {
       addSequenceLabels(item.sequence, labels);
+    } else if (item.kind === "wait") {
+      addSequenceLabels(item.onComplete, labels);
+      addSequenceLabels(item.onTimeout, labels);
     } else if (item.kind === "inline-condition") {
       addConditionLabels(item.condition, labels);
     }
@@ -167,6 +170,9 @@ function buildSequenceItemIndex(automation: AutomationModel): Map<string, Sequen
         item.branches.forEach(visit);
       } else if (item.kind === "sequence") {
         visit(item.sequence);
+      } else if (item.kind === "wait") {
+        visit(item.onComplete);
+        visit(item.onTimeout);
       }
     }
   };
@@ -257,6 +263,14 @@ export function buildTraceBreadcrumb(
       continue;
     }
 
+    if ((token === "on_complete" || token === "on_timeout") && /^\d+$/.test(parts[cursor + 1] ?? "")) {
+      pushContext(output, controlContext(current, "Wait"));
+      pushContext(output, token === "on_complete" ? "On complete" : "On timeout");
+      currentId = `${currentId}.${token}.${parts[cursor + 1]}`;
+      cursor += 2;
+      continue;
+    }
+
     if (token === "repeat") {
       const base = controlContext(current, "Repeat");
       pushContext(output, repeatIndex && repeatIndex > 0 ? `${base} · iteration ${repeatIndex}` : base);
@@ -337,7 +351,8 @@ function runtimeBranch(step: TraceStepLike): string | null {
   if (choice != null) return /^\d+$/.test(String(choice)) ? `choose:${Number(choice)}` : null;
 
   if (result.timeout === true) return "timeout";
-  if (resultRecord(result.wait)?.completed === true) return "completed";
+  const wait = resultRecord(result.wait);
+  if (typeof wait?.completed === "boolean") return wait.completed ? "completed" : "timeout";
   return typeof result.result === "boolean" ? String(result.result) : null;
 }
 
