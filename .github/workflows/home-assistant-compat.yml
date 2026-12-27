@@ -42,6 +42,9 @@ jobs:
           - home_assistant: "2026.9.4"
             install_source: "homeassistant==2026.9.4"
           # Current Home Assistant stable.
+          - home_assistant: "2026.12.3"
+            install_source: "homeassistant==2026.12.3"
+          # First release with the trace-without-ID and state-duration rules.
           - home_assistant: "2026.10.1"
             install_source: "homeassistant==2026.10.1"
           # Final 2026.10 beta tag, pinned to the exact upstream commit.

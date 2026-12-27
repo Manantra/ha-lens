@@ -51,7 +51,8 @@ The embedded panel and React viewer share the same offline translation catalogue
 The repository contains an automated contract workflow for the official Home Assistant interfaces HA Lens depends on. The current hardening line checks:
 
 - Home Assistant **2026.9.4** as a previous-stable regression guard
-- Home Assistant **2026.10.1 Stable**
+- Home Assistant **2026.12.3**, the current stable release
+- Home Assistant **2026.10.1**
 - Home Assistant **2026.10.0b7**, the final 2026.10 beta tag, pinned to its exact upstream commit
 
 The checked contracts include `automation/config`, `search/related`, `trace/list`, `trace/get`, dynamic `trigger_platforms/subscribe` and `condition_platforms/subscribe`, floor/label registry commands, boolean-or-template `enabled`, the 2026.10.1 trace-without-ID rule, and the stricter 2026.10 state-condition duration validation. HA Lens no longer imports Home Assistant's private automation component storage or exposes its own automation-config dump WebSocket command.

@@ -49,9 +49,11 @@ HA Lens is a static, read-only analyzer. “Supported” means a construct is pr
 | Branch coverage | Taken branches green; known sibling non-taken branches orange/dashed; unreached graph dimmed |
 | Repeat runtime coverage | Observed iteration count and concrete iteration index where available |
 | Parallel runtime coverage | Observed/configured branch counts; only observed branches marked executed |
+| Wait outcomes | `on_complete` / `on_timeout` branches of Home Assistant 2027.1 (checked against its development version) in graph, paths, diff, lint and Last run |
+| Triggers and conditions with `options` | Built-in types read like their direct form; purpose-specific types show thresholds, behavior and other options in words |
 | Automation diff | Local baseline comparison for added / changed / removed graph nodes; generated HA trigger IDs and matching Triggered by references can churn without creating false changes |
 | Local snapshots | Versioned local JSON containing automation YAML plus minimal snapshot metadata only; trace and registry metadata are intentionally excluded |
-| Optional lint | User-triggered advisory checks only; includes shared/dangling Triggered by diagnostics and Home Assistant 2026.10 state-condition duration restrictions; findings never replace Home Assistant validation |
+| Optional lint | User-triggered advisory checks only; includes shared/dangling Triggered by diagnostics and state-condition duration restrictions of the connected Home Assistant version; findings never replace Home Assistant validation |
 | Localization | English, German, Spanish, Portuguese, Turkish, Polish, Russian; follows Home Assistant user locale, regional variants mapped to base language, unsupported locales fall back to English |
 | Localized presentation | Automation picker, viewer navigation, graph badges and known HA Lens-generated guidance; YAML, entity IDs, user labels and raw integration/runtime strings remain unchanged |
 | Write-back | Not implemented; integration remains read-only |
@@ -64,7 +66,7 @@ HA Lens is a static, read-only analyzer. “Supported” means a construct is pr
 - Parser nesting and execution-path expansion are bounded.
 - Dependency installation is lockfile-based; CI audits dependencies and produces a CycloneDX SBOM.
 - GitHub Actions are pinned by immutable SHAs and write permission is restricted to publish/release jobs.
-- Automated contract checks cover Home Assistant 2026.9.4, current 2026.10.1 Stable, and the final 2026.10 beta tag, including dynamic trigger/condition platform subscriptions, boolean-or-template `enabled`, no-ID trace storage, and stricter 2026.10 state-duration validation.
+- Automated contract checks cover Home Assistant 2026.9.4, 2026.10.1, current 2026.12.3 Stable, and the final 2026.10 beta tag, including dynamic trigger/condition platform subscriptions, boolean-or-template `enabled`, no-ID trace storage, and stricter 2026.10 state-duration validation.
 
 ## Deliberate limitations
 
