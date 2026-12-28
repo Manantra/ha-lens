@@ -20,7 +20,7 @@ HA Lens is a **read-only automation explorer** for Home Assistant. It turns YAML
 
 > **Visual examples:** HA Lens can export an automation graph as SVG or PNG, and its Presentation Mode is intended for readable demonstrations. Avoid publishing real automation traces, tokens, or private entity names in screenshots.
 
-> Current stable companion release: **v0.1.36**. Latest preview: **v0.1.38-beta.5**, with Home Assistant 2026.12 support, Last run coverage checked against real traces, a readable graph layout, seven-language localization, generated-graph-label translation, locale-aware quantity grammar, corrected document language, narrow-screen YAML toolbar wrapping, and pinned Home Assistant compatibility runners. The standalone viewer passed seven-language Chrome tests, including unchanged local YAML and Diff baseline; full authenticated Home Assistant language switching and Trace testing are still required before Stable. HA Lens remains read-only: it analyzes automations but does not execute or modify them.
+> Current stable companion release: **v0.1.36**. Latest preview: **v0.1.38-beta.6**, with a selector for stored runs, a hint for runs of an older configuration, export inside the panel, Home Assistant 2026.12 support, Last run coverage checked against real traces, a readable graph layout, seven-language localization, generated-graph-label translation, locale-aware quantity grammar, corrected document language, narrow-screen YAML toolbar wrapping, and pinned Home Assistant compatibility runners. The standalone viewer passed seven-language Chrome tests, including unchanged local YAML and Diff baseline; full authenticated Home Assistant language switching and Trace testing are still required before Stable. HA Lens remains read-only: it analyzes automations but does not execute or modify them.
 
 ## Why HA Lens?
 
@@ -110,7 +110,7 @@ The Home Assistant companion does **not** require GitHub Pages: HACS installs a 
 
 The Home Assistant 2026 compatibility and security-hardening work is available in Stable **v0.1.36**. The next focus is:
 
-- live-test **v0.1.38-beta.5** in Home Assistant across the seven supported languages, including language switching and unchanged YAML
+- live-test **v0.1.38-beta.6** in Home Assistant across the seven supported languages, including language switching and unchanged YAML
 - confirm responsive graph/Trace/Diff/Lint presentation, generated labels and language-specific plural forms
 - release v0.1.38 Stable only after the real-browser test passes; continue improving snapshot/lint UX only from user feedback
 
