@@ -23,8 +23,17 @@ export interface CompanionTrace {
   error?: string | null;
   notTriggered?: boolean;
   truncated?: boolean;
+  /** Configuration the run was recorded with; only set when it differs from the current one. */
+  recordedConfig?: Record<string, unknown> | null;
   paths: string[];
   steps?: CompanionTraceStep[];
+}
+
+export interface CompanionRun {
+  runId: string;
+  startedAt?: string | null;
+  state?: string | null;
+  scriptExecution?: string | null;
 }
 
 const TARGET_KEYS: TargetIdKey[] = ["entity_id", "device_id", "area_id", "floor_id", "label_id"];
@@ -135,9 +144,37 @@ export function sanitizeCompanionTrace(value: unknown): CompanionTrace | null {
     error: boundedString(source.error, 1000),
     notTriggered: Boolean(source.notTriggered),
     truncated: Boolean(source.truncated || rawPaths.length > 2000 || rawSteps.length > 2000),
+    recordedConfig: record(source.recordedConfig),
     paths,
     steps,
   };
+}
+
+export function sanitizeRuns(value: unknown): CompanionRun[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    const source = record(item);
+    const runId = boundedString(source?.runId, 300);
+    return source && runId ? [{
+      runId,
+      startedAt: boundedString(source.startedAt, 120),
+      state: boundedString(source.state, 120),
+      scriptExecution: boundedString(source.scriptExecution, 120),
+    }] : [];
+  }).slice(0, 50);
+}
+
+const RUN_STATUS: Record<string, string> = {
+  failed_conditions: "conditions not met",
+  failed_single: "already running",
+  failed_max_runs: "too many parallel runs",
+  disallowed_recursion_detected: "stopped: started itself",
+};
+
+/** Readable result of a run. Values unknown to HA Lens stay as Home Assistant reports them. */
+export function runStatus(run: Pick<CompanionRun, "state" | "scriptExecution"> & { runId?: string }): string {
+  const value = run.scriptExecution || run.state;
+  return value ? RUN_STATUS[value] ?? value : "recorded";
 }
 
 export function sanitizeAutomationReferences(value: unknown): Record<string, string[]> {

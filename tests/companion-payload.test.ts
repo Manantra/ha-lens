@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  runStatus,
+  sanitizeRuns,
   sanitizeAutomationReferences,
   sanitizeCompanionTrace,
   sanitizeTargetMap,
@@ -69,5 +71,27 @@ describe("companion payload sanitization", () => {
 
   it("keeps the enabled flag that marks skipped steps", () => {
     expect(sanitizeTraceResult({ enabled: false })).toEqual({ enabled: false });
+  });
+
+  it("bounds stored runs and names their result", () => {
+    const runs = sanitizeRuns([
+      { runId: "a", startedAt: "2026-12-27T10:00:00Z", state: "stopped", scriptExecution: "failed_conditions", extra: "drop" },
+      { startedAt: "no id" },
+      "x",
+      ...Array.from({ length: 100 }, (_, index) => ({ runId: `r${index}` })),
+    ]);
+    expect(runs[0]).toEqual({ runId: "a", startedAt: "2026-12-27T10:00:00Z", state: "stopped", scriptExecution: "failed_conditions" });
+    expect(runs).toHaveLength(50);
+    expect(sanitizeRuns(undefined)).toEqual([]);
+    expect(runStatus(runs[0])).toBe("conditions not met");
+    expect(runStatus({ runId: "b", state: "running", scriptExecution: null })).toBe("running");
+    expect(runStatus({ runId: "c", state: "stopped", scriptExecution: "finished" })).toBe("finished");
+    expect(runStatus({ runId: "d", state: "stopped", scriptExecution: "brand_new_state" })).toBe("brand_new_state");
+    expect(runStatus({ runId: "e" })).toBe("recorded");
+  });
+
+  it("keeps the recorded configuration only when it is an object", () => {
+    expect(sanitizeCompanionTrace({ runId: "a", recordedConfig: { alias: "A" } })?.recordedConfig).toEqual({ alias: "A" });
+    expect(sanitizeCompanionTrace({ runId: "a", recordedConfig: "x" })?.recordedConfig).toBeNull();
   });
 });

@@ -1179,3 +1179,15 @@ button.ghost { background: transparent; color: #dce3f5; }
 .graph-panel .panel__header > strong { min-width: 0; overflow-wrap: anywhere; }
 .panel__header-actions { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; }
 .panel__header-actions button, .panel__header-actions > span { white-space: nowrap; }
+
+/* Stored runs and the hint about runs of an older version */
+.graph-panel.has-run-bar { grid-template-rows: auto auto minmax(0, 1fr); }
+.run-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 7px 14px; border-bottom: 1px solid #262c38; font-size: 11px; }
+.run-bar label { display: flex; align-items: center; gap: 8px; min-width: 0; color: #95a4bf; }
+.run-bar select { min-width: 0; max-width: 100%; padding: 5px 8px; border: 1px solid #354057; border-radius: 8px; background: #171d29; color: #dce3f5; font: inherit; }
+.run-bar__warning { order: 1; flex: 1 1 100%; color: #e7c98b; line-height: 1.4; }
+.run-bar button { padding: 5px 10px; font-size: 11px; }
+/* A title that does not fit next to the buttons gets its own line instead of breaking inside words. */
+.graph-panel .panel__header { flex-wrap: wrap; }
+.graph-panel .panel__header > strong { flex: 1 0 auto; max-width: 100%; }
+.export-menu { width: auto; max-width: 150px; padding: 4px 8px; border: 1px solid #354057; border-radius: 999px; background: #171d29; color: #dce3f5; font: inherit; font-size: 10px; font-weight: 800; }

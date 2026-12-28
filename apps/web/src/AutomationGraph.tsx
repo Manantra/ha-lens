@@ -11,6 +11,8 @@ const nodeTypes = { lens: LensNode };
 const edgeTypes = { routed: RoutedEdge };
 /** Space for the legend that floats over the top of the canvas. */
 const LEGEND_HEIGHT = 52;
+/** Low enough that "Fit all" really shows all of a large automation on a phone. */
+const MIN_ZOOM = 0.05;
 
 export interface TraceNodeBadge {
   label: string;
@@ -56,7 +58,7 @@ export function AutomationGraph({
   diffActive?: boolean;
   traceCoverageActive?: boolean;
   focusNodeIds?: Set<string>;
-  refitKey?: boolean;
+  refitKey?: string;
   fitMode?: "all" | "width";
 }) {
   const [nodes, setNodes] = useState<Node[]>([]);
@@ -115,7 +117,7 @@ export function AutomationGraph({
         nodes,
         padding: { top: legendVisible ? `${LEGEND_HEIGHT}px` : "28px", right: "28px", bottom: "28px", left: "56px" },
         duration: 260,
-        minZoom: 0.2,
+        minZoom: MIN_ZOOM,
         maxZoom: 1.35,
       });
     }, 120);
@@ -185,7 +187,7 @@ export function AutomationGraph({
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         onInit={setFlow}
-        minZoom={0.15}
+        minZoom={MIN_ZOOM}
         maxZoom={1.8}
       >
         <Background gap={24} size={1} />

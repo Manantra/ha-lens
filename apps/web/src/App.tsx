@@ -22,6 +22,9 @@ import { LANGUAGE_CODES, LANGUAGE_LABELS, formatQuantity, localizeNarrative, nor
 import {
   sanitizeAutomationReferences,
   sanitizeCompanionTrace,
+  sanitizeRuns,
+  runStatus,
+  type CompanionRun,
   sanitizeTargetMetadata,
   type CompanionTargetMetadata,
   type CompanionTrace,
@@ -67,6 +70,29 @@ function formatTraceResult(value: unknown, language: Language): string | null {
   } catch {
     return translate("runtime result", language);
   }
+}
+
+async function copyText(text: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    // The clipboard API is unavailable over plain HTTP and inside the sandboxed panel.
+    const field = document.createElement("textarea");
+    field.value = text;
+    field.style.position = "fixed";
+    field.style.opacity = "0";
+    document.body.append(field);
+    field.select();
+    const copied = document.execCommand("copy");
+    field.remove();
+    if (!copied) throw new Error("Copying is not permitted by the browser.");
+  }
+}
+
+function sanitizeEntityMetadata(value: unknown): Record<string, CompanionEntityMetadata> {
+  return value && typeof value === "object"
+    ? Object.fromEntries(Object.entries(value as Record<string, CompanionEntityMetadata>).slice(0, 5000))
+    : {};
 }
 
 function formatTraceTime(value: string | null | undefined, language: Language): string {
@@ -143,6 +169,7 @@ export function App() {
   const [yamlCollapsed, setYamlCollapsed] = useState(false);
   const [graphFitMode, setGraphFitMode] = useState<GraphFitMode>("all");
   const [exporting, setExporting] = useState<GraphExportFormat | null>(null);
+  const [exportFailed, setExportFailed] = useState(false);
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
   const [snapshotStatus, setSnapshotStatus] = useState<"idle" | "saved" | "loaded" | "error">("idle");
   const snapshotInputRef = useRef<HTMLInputElement>(null);
@@ -150,6 +177,12 @@ export function App() {
   const [targetMetadata, setTargetMetadata] = useState<CompanionTargetMetadata>({});
   const [automationReferences, setAutomationReferences] = useState<Record<string, string[]>>({});
   const [trace, setTrace] = useState<CompanionTrace | null>(null);
+  const [runs, setRuns] = useState<CompanionRun[]>([]);
+  const [requestedRunId, setRequestedRunId] = useState<string | null>(null);
+  const [runLoadFailed, setRunLoadFailed] = useState(false);
+  /** Current configuration while the version of an older run is shown instead. */
+  const [currentYaml, setCurrentYaml] = useState<string | null>(null);
+  const sendToPanel = useRef<((message: Record<string, unknown>) => void) | null>(null);
   const [triggerDiagnostic, setTriggerDiagnostic] = useState<CompanionTrace | null>(null);
   const [homeAssistantUnavailable, setHomeAssistantUnavailable] = useState(false);
   const [homeAssistantVersion, setHomeAssistantVersion] = useState<string | null>(null);
@@ -172,6 +205,11 @@ export function App() {
     }
 
     let channelPort: MessagePort | null = null;
+    sendToPanel.current = (message) => {
+      const content = { ...message, version: 3, nonce: channelNonce };
+      if (channelPort) channelPort.postMessage(content);
+      else window.parent.postMessage(content, parentOrigin ?? "*");
+    };
 
     const applyAutomationMessage = (data: unknown) => {
       if (!data || typeof data !== "object") return;
@@ -183,6 +221,8 @@ export function App() {
         targetMetadata?: CompanionTargetMetadata;
         automationReferences?: Record<string, string[]>;
         trace?: CompanionTrace | null;
+        runs?: unknown;
+        runId?: string;
         triggerDiagnostic?: CompanionTrace | null;
         traceUnavailableReason?: string | null;
         homeAssistantUnavailable?: boolean;
@@ -193,6 +233,20 @@ export function App() {
         if (message.language) setLanguage(normalizeLanguage(message.language));
         return;
       }
+      if (message.type === "ha-lens:trace" && message.nonce === channelNonce) {
+        const selected = sanitizeCompanionTrace(message.trace);
+        setRequestedRunId(null);
+        setRunLoadFailed(!selected);
+        if (!selected) return;
+        setTrace(selected);
+        setEntityMetadata(sanitizeEntityMetadata(message.entityMetadata));
+        setTargetMetadata(sanitizeTargetMetadata(message.targetMetadata));
+        setAutomationReferences(sanitizeAutomationReferences(message.automationReferences));
+        setShowTrace(true);
+        setSelectedPath(null);
+        setSelectedTraceNodeId(null);
+        return;
+      }
       if (message.type !== "ha-lens:automation" || message.nonce !== channelNonce || !message.config || typeof message.config !== "object" || Array.isArray(message.config)) return;
 
       const source = serializeAutomationYaml(message.config);
@@ -200,15 +254,16 @@ export function App() {
       if (message.language) setLanguage(normalizeLanguage(message.language));
       setYaml(source);
       setBaselineYaml(source);
-      const metadata = message.entityMetadata && typeof message.entityMetadata === "object"
-        ? Object.fromEntries(Object.entries(message.entityMetadata).slice(0, 5000))
-        : {};
       const references = sanitizeAutomationReferences(message.automationReferences);
-      setEntityMetadata(metadata);
+      setEntityMetadata(sanitizeEntityMetadata(message.entityMetadata));
       setTargetMetadata(sanitizeTargetMetadata(message.targetMetadata));
       setAutomationReferences(references);
       const sanitizedTrace = sanitizeCompanionTrace(message.trace);
       setTrace(sanitizedTrace);
+      setRuns(sanitizeRuns(message.runs));
+      setRequestedRunId(null);
+      setRunLoadFailed(false);
+      setCurrentYaml(null);
       setTriggerDiagnostic(sanitizeCompanionTrace(message.triggerDiagnostic));
       setTraceUnavailableReason(
         ["automation_without_id", "trace_api_error", "websocket_unavailable"].includes(String(message.traceUnavailableReason))
@@ -250,8 +305,31 @@ export function App() {
     return () => {
       window.removeEventListener("message", receiveAutomation);
       channelPort?.close();
+      sendToPanel.current = null;
     };
   }, [channelNonce]);
+
+  /** Switch between the current configuration and the one the shown run was recorded with. */
+  function showRecordedVersion(recorded: boolean) {
+    const next = recorded ? trace?.recordedConfig && serializeAutomationYaml(trace.recordedConfig) : currentYaml;
+    if (!next || next.length > 2_000_000) return;
+    setCurrentYaml(recorded ? yaml : null);
+    setYaml(next);
+    setBaselineYaml(next);
+    setSelectedPath(null);
+    setSelectedEntity(null);
+    setSelectedTraceNodeId(null);
+    setSelectedDiffNodeId(null);
+  }
+
+  function selectRun(runId: string) {
+    if (currentYaml) showRecordedVersion(false);
+    setRunLoadFailed(false);
+    setRequestedRunId(runId);
+    sendToPanel.current?.({ type: "ha-lens:select-run", runId });
+  }
+
+  const showsOlderRun = Boolean(trace && runs.length && runs[0].runId !== trace.runId);
 
   const result = useMemo(() => {
     try {
@@ -265,6 +343,8 @@ export function App() {
       return { ok: false as const, error: error instanceof Error ? error.message : "Unable to parse YAML" };
     }
   }, [yaml]);
+
+  const runBarVisible = Boolean(trace && result.ok && (runs.length > 1 || trace.recordedConfig || runLoadFailed));
 
   const baselineResult = useMemo(() => {
     try {
@@ -478,7 +558,7 @@ export function App() {
   async function copyMermaid() {
     if (!result.ok) return;
     try {
-      await navigator.clipboard.writeText(automationGraphToMermaid(result.graph, result.automation.alias));
+      await copyText(automationGraphToMermaid(result.graph, result.automation.alias));
       setCopyStatus("copied");
       window.setTimeout(() => setCopyStatus("idle"), 1800);
     } catch (error) {
@@ -495,6 +575,8 @@ export function App() {
       await exportAutomationGraph(result.automation.alias, format);
     } catch (error) {
       console.error("HA Lens export failed", error);
+      setExportFailed(true);
+      window.setTimeout(() => setExportFailed(false), 2400);
     } finally {
       setExporting(null);
     }
@@ -505,6 +587,10 @@ export function App() {
     setTargetMetadata({});
     setAutomationReferences({});
     setTrace(null);
+    setRuns([]);
+    setRequestedRunId(null);
+    setRunLoadFailed(false);
+    setCurrentYaml(null);
     setTriggerDiagnostic(null);
     setTraceUnavailableReason(null);
     setHomeAssistantUnavailable(false);
@@ -620,7 +706,7 @@ export function App() {
           <textarea wrap="off" value={yaml} onChange={(event) => { setYaml(event.target.value); resetCompanionContext(); }} spellCheck={false} />
         </aside>
 
-        <section className="graph-panel panel">
+        <section className={`graph-panel panel ${runBarVisible ? "has-run-bar" : ""}`}>
           <div className="panel__header">
             <strong>{result.ok ? result.automation.alias : t("Automation map")}</strong>
             <div className="panel__header-actions">
@@ -667,15 +753,64 @@ export function App() {
                       setSelectedTraceNodeId(null);
                       setShowTrace(true);
                     }}
-                    title={t("Compare the latest Home Assistant run with the static structure")}
+                    title={t(showsOlderRun ? "Compare the selected run with the static structure" : "Compare the latest Home Assistant run with the static structure")}
                   >
-                    {t("Last run")}
+                    {t(showsOlderRun ? "Selected run" : "Last run")}
                   </button>
                 </div>
+              )}
+              {embedded && result.ok && (
+                <select
+                  className="export-menu"
+                  aria-label={t("Export")}
+                  value=""
+                  disabled={!!exporting}
+                  onChange={(event) => {
+                    const choice = event.target.value;
+                    if (choice === "mermaid") void copyMermaid();
+                    else if (choice === "svg" || choice === "png") void handleExport(choice);
+                  }}
+                >
+                  <option value="">{t(exporting ? "Exporting…" : exportFailed ? "Export failed" : copyStatus === "copied" ? "Mermaid copied ✓" : copyStatus === "failed" ? "Copy failed" : "Export")}</option>
+                  <option value="png">{t("Export PNG")}</option>
+                  <option value="svg">{t("Export SVG")}</option>
+                  <option value="mermaid">{t("Copy Mermaid")}</option>
+                </select>
               )}
               <span>{result.ok ? formatQuantity(result.paths.length, "paths", language) : t("Waiting for valid YAML")}</span>
             </div>
           </div>
+          {trace && runBarVisible && (
+            <div className="run-bar">
+              {runs.length > 1 && (
+                <label>
+                  <span>{t("Run")}</span>
+                  <select
+                    value={requestedRunId ?? trace.runId}
+                    disabled={Boolean(requestedRunId)}
+                    onChange={(event) => selectRun(event.target.value)}
+                  >
+                    {runs.map((run) => (
+                      <option key={run.runId} value={run.runId}>{formatTraceTime(run.startedAt, language)} · {t(runStatus(run))}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {runLoadFailed && <span className="run-bar__warning" role="status">{t("This run could not be loaded. Home Assistant may have removed it.")}</span>}
+              {trace.recordedConfig && !runLoadFailed && (
+                <>
+                  <span className="run-bar__warning" role="status">
+                    {t(currentYaml
+                      ? "You see the older version this run was recorded with."
+                      : "The automation was changed after this run. The marked path may not match.")}
+                  </span>
+                  <button className="ghost" onClick={() => showRecordedVersion(!currentYaml)}>
+                    {t(currentYaml ? "Show current version" : "Show version of this run")}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
           <div className={`graph-area ${entityFocus ? "has-entity-focus" : ""}`}>
             {entityFocus && (
               <div className="entity-focus-banner">
@@ -721,7 +856,7 @@ export function App() {
                 diffEdgeStates={diffActive && automationDiff ? automationDiff.edgeStates : undefined}
                 diffActive={diffActive}
                 focusNodeIds={entityFocusNodeIds}
-                refitKey={yamlCollapsed || diffActive}
+                refitKey={[yamlCollapsed, diffActive, runBarVisible, trace?.runId, Boolean(currentYaml)].join()}
                 fitMode={graphFitMode}
               /> : <div className="error-state"><strong>{t("YAML could not be parsed")}</strong><p>{result.error}</p></div>}
             </div>
@@ -771,11 +906,11 @@ export function App() {
                 {trace && (
                   <div className="trace-card">
                     <div>
-                      <strong>{t("Last Home Assistant execution")}</strong>
+                      <strong>{t(showsOlderRun ? "Selected Home Assistant execution" : "Last Home Assistant execution")}</strong>
                       <span>{formatTraceTime(trace.startedAt, language)}</span>
                     </div>
                     <div className="trace-card__meta">
-                      <span>{trace.scriptExecution || trace.state || t("recorded")}</span>
+                      <span>{t(runStatus(trace))}</span>
                       <span>{trace.paths.length} {t("traced steps")}</span>
                     </div>
                     {trace.error && <div className="trace-card__error">{trace.error}</div>}
@@ -1004,7 +1139,7 @@ export function App() {
                 <div className="trace-overview">
                   <div><span>{t("Started")}</span><strong>{formatTraceTime(inspectorTrace.startedAt, language)}</strong></div>
                   <div><span>{t("Finished")}</span><strong>{inspectorTrace.finishedAt ? formatTraceTime(inspectorTrace.finishedAt, language) : t("still running / unknown")}</strong></div>
-                  <div><span>{t("Result")}</span><strong>{inspectorTrace.scriptExecution || inspectorTrace.state || t("recorded")}</strong></div>
+                  <div><span>{t("Result")}</span><strong>{t(runStatus(inspectorTrace))}</strong></div>
                   <div><span>{t("Last step")}</span><strong>{inspectorTrace.lastStep || t("unknown")}</strong></div>
                 </div>
                 {inspectorTrace.error && <div className="trace-card__error">{inspectorTrace.error}</div>}

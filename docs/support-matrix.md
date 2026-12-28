@@ -51,6 +51,8 @@ HA Lens is a static, read-only analyzer. “Supported” means a construct is pr
 | Parallel runtime coverage | Observed/configured branch counts; only observed branches marked executed |
 | Wait outcomes | `on_complete` / `on_timeout` branches of Home Assistant 2027.1 (checked against its development version) in graph, paths, diff, lint and Last run |
 | Triggers and conditions with `options` | Built-in types read like their direct form; purpose-specific types show thresholds, behavior and other options in words |
+| Stored runs | Every run Home Assistant still stores can be selected; only the selected run is loaded, read-only. Runs recorded with a different configuration are flagged and can be viewed with that configuration |
+| Export | Whole graph as PNG or SVG and Mermaid text, also inside the Home Assistant panel |
 | Automation diff | Local baseline comparison for added / changed / removed graph nodes; generated HA trigger IDs and matching Triggered by references can churn without creating false changes |
 | Local snapshots | Versioned local JSON containing automation YAML plus minimal snapshot metadata only; trace and registry metadata are intentionally excluded |
 | Optional lint | User-triggered advisory checks only; includes shared/dangling Triggered by diagnostics and state-condition duration restrictions of the connected Home Assistant version; findings never replace Home Assistant validation |

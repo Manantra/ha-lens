@@ -612,7 +612,14 @@ class HaLensPanel extends HTMLElement {
     return this._registryPromise;
   }
 
-  async _traceDetails(itemId, summary) {
+  /** JSON with sorted keys, so that key order does not count as a difference. */
+  _canonical(value) {
+    return JSON.stringify(value, (_key, item) => item && typeof item === "object" && !Array.isArray(item)
+      ? Object.fromEntries(Object.entries(item).sort(([left], [right]) => (left < right ? -1 : 1)))
+      : item);
+  }
+
+  async _traceDetails(itemId, summary, config = null) {
     if (!summary?.run_id) return null;
     const extended = await this._hass.callWS({
       type: "trace/get",
@@ -643,6 +650,9 @@ class HaLensPanel extends HTMLElement {
       });
 
     const stepLimit = 2000;
+    const recorded = extended?.config;
+    const configChanged = Boolean(config && recorded && typeof recorded === "object"
+      && this._canonical(recorded) !== this._canonical(config));
     return {
       runId: extended?.run_id || summary.run_id,
       state: this._compactString(extended?.state || summary?.state, 120),
@@ -655,6 +665,7 @@ class HaLensPanel extends HTMLElement {
       paths: traceEntries.slice(0, stepLimit).map(([path]) => this._compactString(path, 500)),
       steps: allSteps.slice(0, stepLimit),
       truncated: allSteps.length > stepLimit || traceEntries.length > stepLimit,
+      recordedConfig: configChanged ? recorded : null,
     };
   }
 
@@ -687,7 +698,7 @@ class HaLensPanel extends HTMLElement {
       const diagnosticSummary = ordered.find((summary) => summary?.not_triggered === true) || null;
 
       const [execution, diagnostic] = await Promise.all([
-        executionSummary ? this._traceDetails(itemId, executionSummary) : null,
+        executionSummary ? this._traceDetails(itemId, executionSummary, automation.config) : null,
         diagnosticSummary ? this._traceDetails(itemId, diagnosticSummary) : null,
       ]);
 
@@ -695,6 +706,12 @@ class HaLensPanel extends HTMLElement {
         execution: execution?.notTriggered ? null : execution,
         diagnostic: diagnostic?.notTriggered ? diagnostic : null,
         unavailableReason: null,
+        runs: ordered.filter((summary) => summary?.run_id && summary.not_triggered !== true).slice(0, 50).map((summary) => ({
+          runId: String(summary.run_id),
+          startedAt: summary.timestamp?.start || null,
+          state: this._compactString(summary.state, 120),
+          scriptExecution: this._compactString(summary.script_execution, 120),
+        })),
       };
     } catch (error) {
       console.warn("HA Lens could not load automation traces", error);
@@ -941,6 +958,7 @@ class HaLensPanel extends HTMLElement {
 
   async _loadAutomation(entityId) {
     const request = ++this._loadRequest;
+    this._runContext = null;
     const isCurrent = () => request === this._loadRequest;
     if (this._reloadButton) this._reloadButton.disabled = false;
     if (!this._hass?.callWS) {
@@ -957,7 +975,7 @@ class HaLensPanel extends HTMLElement {
       const automationId = config?.id != null ? String(config.id) : null;
       const [related, traces, registryData] = await Promise.all([
         this._automationRelated(entityId),
-        this._latestTraces({ automationId }),
+        this._latestTraces({ automationId, config }),
         this._registryData(),
       ]);
       const resolvedReferences = this._relatedWithRuntimeTargets(related, traces);
@@ -975,6 +993,7 @@ class HaLensPanel extends HTMLElement {
         targetMetadata,
         automationReferences: resolvedReferences,
         trace: traces.execution,
+        runs: traces.runs || [],
         triggerDiagnostic: traces.diagnostic,
         traceUnavailableReason: traces.unavailableReason,
         homeAssistantUnavailable: Boolean(selected?.unavailable),
@@ -982,6 +1001,7 @@ class HaLensPanel extends HTMLElement {
         language: this._language,
       };
 
+      this._runContext = { itemId: automationId, config, related, diagnostic: traces.diagnostic, registryData };
       this._sendPending();
       this._showIdleStatus();
     } catch (error) {
@@ -998,6 +1018,36 @@ class HaLensPanel extends HTMLElement {
     }
   }
 
+  /** Load one of the offered runs; the viewer asks for it by ID. */
+  async _selectRun(runId) {
+    const context = this._runContext;
+    const opened = this._pendingMessage;
+    const summary = opened?.runs?.find((run) => run.runId === runId);
+    if (!context || !summary) return;
+    const request = this._runRequest = (this._runRequest || 0) + 1;
+    const isCurrent = () => request === this._runRequest && context === this._runContext;
+
+    let update = { failed: true };
+    try {
+      const trace = await this._traceDetails(context.itemId, { run_id: runId }, context.config);
+      const automationReferences = this._relatedWithRuntimeTargets(context.related, { execution: trace, diagnostic: context.diagnostic });
+      const entityMetadata = await this._entityMetadata(context.config, automationReferences, context.registryData);
+      const targetMetadata = this._targetMetadata(context.config, automationReferences, context.registryData, entityMetadata);
+      update = { trace, automationReferences, entityMetadata, targetMetadata };
+    } catch (error) {
+      console.warn("HA Lens could not load the selected run", error);
+    }
+    if (!isCurrent()) return;
+    // Keep the choice when the viewer reconnects.
+    if (!update.failed) this._pendingMessage = { ...this._pendingMessage, ...update };
+    this._post({ type: "ha-lens:trace", version: 2, runId, ...update });
+  }
+
+  _onViewerMessage(data) {
+    if (data?.type === "ha-lens:ready") this._sendPending();
+    if (data?.type === "ha-lens:select-run" && typeof data.runId === "string") void this._selectRun(data.runId);
+  }
+
   _bootstrapViewerChannel() {
     if (!this._frame?.contentWindow) return;
     if (typeof MessageChannel !== "function") {
@@ -1010,7 +1060,7 @@ class HaLensPanel extends HTMLElement {
     this._messagePort = channel.port1;
     this._messagePort.onmessage = (event) => {
       if (event.data?.nonce !== this._channelNonce) return;
-      if (event.data?.type === "ha-lens:ready") this._sendPending();
+      this._onViewerMessage(event.data);
     };
     this._messagePort.start?.();
 
@@ -1022,8 +1072,12 @@ class HaLensPanel extends HTMLElement {
   }
 
   _sendPending() {
-    if (!this._pendingMessage || !this._frame?.contentWindow) return;
-    const message = { ...this._pendingMessage, nonce: this._channelNonce };
+    if (this._pendingMessage) this._post(this._pendingMessage);
+  }
+
+  _post(content) {
+    if (!this._frame?.contentWindow) return;
+    const message = { ...content, nonce: this._channelNonce };
     if (this._messagePort) {
       this._messagePort.postMessage(message);
       return;
@@ -1039,7 +1093,7 @@ class HaLensPanel extends HTMLElement {
       this._bootstrapViewerChannel();
       return;
     }
-    if (event.data?.type === "ha-lens:ready") this._sendPending();
+    this._onViewerMessage(event.data);
   }
 
   _setStatus(message, error, idle = false) {

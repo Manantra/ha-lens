@@ -98,4 +98,80 @@ describe("companion panel behaviour", () => {
     await panel._reload();
     expect(calls).toEqual(expect.arrayContaining(["automation/config", "search/related", "config/area_registry/list"]));
   });
+
+  describe("stored runs", () => {
+    const config = { id: "1", alias: "A", actions: [{ action: "light.turn_on", target: { entity_id: "light.a" } }] };
+    const older = { ...config, actions: [] };
+    const summary = (run_id: string, hour: string, extra = {}) => ({ run_id, state: "stopped", script_execution: "finished", timestamp: { start: `2026-12-27T${hour}:00:00Z` }, ...extra });
+    const runs = [summary("old", "08"), summary("new", "10"), summary("skipped", "11", { not_triggered: true })];
+    const setup = async (get: (message: any) => Promise<any> = async (message) => ({
+      ...runs.find((run) => run.run_id === message.run_id),
+      trace: { "action/0": [{ timestamp: "2026-12-27T08:00:00Z" }] },
+      // Same content in a different key order is not a different version.
+      config: message.run_id === "old" ? older : Object.fromEntries(Object.entries(config).reverse()),
+    })) => {
+      const calls: any[] = [];
+      const { panel } = createPanel(async (message) => {
+        calls.push(message);
+        if (message.type === "automation/config") return { config };
+        if (message.type === "trace/list") return runs;
+        if (message.type === "trace/get") return get(message);
+        return [];
+      });
+      const sent: any[] = [];
+      panel._post = (message: any) => sent.push(message);
+      panel._selected = "automation.a";
+      await panel._loadAutomation("automation.a");
+      return { panel, sent, calls };
+    };
+
+    it("offers real runs newest first and loads only the newest", async () => {
+      const { panel, calls } = await setup();
+      expect(panel._pendingMessage.runs.map((run: any) => run.runId)).toEqual(["new", "old"]);
+      expect(panel._pendingMessage.trace.runId).toBe("new");
+      expect(panel._pendingMessage.trace.recordedConfig).toBeNull();
+      expect(calls.filter((call) => call.type === "trace/get").map((call) => call.run_id)).toEqual(["new", "skipped"]);
+    });
+
+    it("loads a chosen run and reports the version it was recorded with", async () => {
+      const { panel, sent } = await setup();
+      await panel._selectRun("old");
+      expect(sent.at(-1)).toMatchObject({ type: "ha-lens:trace", runId: "old", trace: { runId: "old", recordedConfig: older } });
+      expect(panel._pendingMessage.trace.runId).toBe("old");
+    });
+
+    it("ignores runs that were not offered", async () => {
+      const { panel, sent, calls } = await setup();
+      const before = calls.length;
+      await panel._selectRun("skipped");
+      await panel._selectRun({ evil: true });
+      expect(calls.length).toBe(before);
+      expect(sent).toEqual([]);
+    });
+
+    it("keeps the shown run when a stored run can no longer be read", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const { panel, sent } = await setup(async (message) => {
+        if (message.run_id === "old") throw new Error("not found");
+        return { ...summary(message.run_id, "10"), trace: {}, config };
+      });
+      await panel._selectRun("old");
+      expect(sent.at(-1)).toMatchObject({ type: "ha-lens:trace", runId: "old", failed: true });
+      expect(panel._pendingMessage.trace.runId).toBe("new");
+    });
+
+    it("drops a slow run after another automation was opened", async () => {
+      let release = (_value: unknown) => {};
+      const { panel, sent } = await setup((message) => message.run_id === "old"
+        ? new Promise((resolve) => { release = resolve; })
+        : Promise.resolve({ ...summary(message.run_id, "10"), trace: {}, config }));
+      const pending = panel._selectRun("old");
+      panel._selected = "automation.b";
+      await panel._loadAutomation("automation.b");
+      release({ ...summary("old", "08"), trace: {}, config });
+      await pending;
+      expect(sent).toEqual([]);
+      expect(panel._pendingMessage.entityId).toBe("automation.b");
+    });
+  });
 });
